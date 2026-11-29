@@ -1,37 +1,28 @@
-import { ArrowDownLeft, Clock, Lock } from 'lucide-react';
+import { Lock, Wallet } from 'lucide-react';
 
 import { BalanceMetricCard } from './BalanceMetricCard';
 
 export function BalanceMetrics({
-  pending,
   reserved,
-  lifetimeIn,
+  total,
 }: {
-  pending: string;
   reserved: string;
-  lifetimeIn: string;
+  total: string;
 }) {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-      <BalanceMetricCard
-        icon={Clock}
-        title="PENDING"
-        amount={pending}
-        description="Setting"
-      />
-
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
       <BalanceMetricCard
         icon={Lock}
         title="RESERVED"
         amount={reserved}
-        description="Open orders"
+        description="Open orders and pending withdrawals"
       />
 
       <BalanceMetricCard
-        icon={ArrowDownLeft}
-        title="LIFETIME IN"
-        amount={lifetimeIn}
-        description="All deposits"
+        icon={Wallet}
+        title="TOTAL"
+        amount={total}
+        description="Available plus reserved"
       />
     </div>
   );
