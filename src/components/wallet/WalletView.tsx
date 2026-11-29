@@ -3,7 +3,6 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { BalanceHero } from '#/components/wallet/BalanceHero';
 import { DepositReturnBanner } from '#/components/wallet/DepositReturnBanner';
 import { PaymentMethods } from '#/components/wallet/PaymentMethods.tsx';
-import { PendingWithdrawals } from '#/components/wallet/PendingWithdrawals';
 import { TransactionHistory } from '#/components/wallet/TransactionHistory';
 
 export default function WalletView() {
@@ -21,9 +20,8 @@ export default function WalletView() {
 
       <BalanceHero />
 
-      <PendingWithdrawals />
-
-      <div className="flex w-full flex-col gap-7 lg:flex-row">
+      {/* Side by side only where the table fits without scrolling; stacked below that. */}
+      <div className="flex w-full flex-col gap-7 xl:flex-row">
         <TransactionHistory />
         <PaymentMethods />
       </div>

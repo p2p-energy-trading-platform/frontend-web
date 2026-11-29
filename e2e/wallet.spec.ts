@@ -28,6 +28,16 @@ function withdrawal(status: string) {
   };
 }
 
+const pendingWithdrawalRow = {
+  id: `pending-${WITHDRAWAL_ID}`,
+  type: 'withdrawal',
+  status: 'pending',
+  amount: -25_000,
+  balanceAfter: null,
+  reference: WITHDRAWAL_ID,
+  createdAt: NOW,
+};
+
 function mockWallet(api: MockApi, available: number, reserved = 0) {
   api.on('GET', '/api/v1/wallet', { body: wallet(available, reserved) });
 }
@@ -35,7 +45,9 @@ function mockWallet(api: MockApi, available: number, reserved = 0) {
 test.describe('Wallet', () => {
   test.beforeEach(({ api }) => {
     api.signIn();
-    api.on('GET', '/api/v1/wallet/withdrawals', { body: { withdrawals: [] } });
+    api.on('GET', '/api/v1/wallet/transactions', {
+      body: { items: [], nextCursor: null },
+    });
   });
 
   test('shows the real balance', async ({ page, api }) => {
@@ -45,6 +57,49 @@ test.describe('Wallet', () => {
     await expect(page.getByText('1,000.00 credits').first()).toBeVisible();
     await expect(page.getByText('250.00 credits').first()).toBeVisible();
     await expect(page.getByText('1,250.00 credits').first()).toBeVisible();
+  });
+
+  test('shows the transaction history and filters it by type', async ({
+    page,
+    api,
+  }) => {
+    mockWallet(api, 75_000, 25_000);
+    api.on('GET', '/api/v1/wallet/transactions', (route) => {
+      const type = new URL(route.request().url()).searchParams.get('type');
+      return {
+        body: {
+          items:
+            type === 'deposit'
+              ? []
+              : [
+                  pendingWithdrawalRow,
+                  {
+                    id: 'entry-1',
+                    type: 'deposit',
+                    status: 'completed',
+                    amount: 100_000,
+                    balanceAfter: 100_000,
+                    reference: DEPOSIT_ID,
+                    createdAt: NOW,
+                  },
+                ],
+          nextCursor: null,
+        },
+      };
+    });
+
+    await page.goto('/wallet');
+
+    const table = page.getByRole('table');
+    await expect(table.getByText('-250.00')).toBeVisible();
+    await expect(table.getByText('Pending')).toBeVisible();
+    await expect(table.getByText('+1,000.00')).toBeVisible();
+    await expect(table.getByText('Completed')).toBeVisible();
+
+    await page.getByRole('combobox', { name: 'Filter by type' }).click();
+    await page.getByRole('option', { name: 'Deposits', exact: true }).click();
+
+    await expect(page.getByText('No deposits yet')).toBeVisible();
   });
 
   test('deposits through Stripe Checkout and shows the new balance on return', async ({
@@ -100,15 +155,16 @@ test.describe('Wallet', () => {
     mockWallet(api, 100_000);
     api.on('POST', '/api/v1/wallet/withdrawals', () => {
       mockWallet(api, 75_000, 25_000);
-      api.on('GET', '/api/v1/wallet/withdrawals', {
-        body: { withdrawals: [withdrawal('pending')] },
+      api.on('GET', '/api/v1/wallet/transactions', {
+        body: { items: [pendingWithdrawalRow], nextCursor: null },
       });
       return { status: 201, body: withdrawal('pending') };
     });
     api.on('POST', `/api/v1/wallet/withdrawals/${WITHDRAWAL_ID}/cancel`, () => {
       mockWallet(api, 100_000);
-      api.on('GET', '/api/v1/wallet/withdrawals', {
-        body: { withdrawals: [withdrawal('cancelled')] },
+      // A cancelled withdrawal moved no money, so it leaves the history.
+      api.on('GET', '/api/v1/wallet/transactions', {
+        body: { items: [], nextCursor: null },
       });
       return { body: withdrawal('cancelled') };
     });
@@ -125,12 +181,17 @@ test.describe('Wallet', () => {
     await page.getByRole('button', { name: 'Review withdrawal' }).click();
     await page.getByRole('button', { name: 'Confirm withdrawal' }).click();
 
-    await expect(page.getByText('Pending', { exact: true })).toBeVisible();
+    const table = page.getByRole('table');
+    await expect(table.getByText('Pending', { exact: true })).toBeVisible();
+    await expect(table.getByText('-250.00')).toBeVisible();
     await expect(page.getByText('750.00 credits').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Cancel withdrawal' }).click();
+    await table.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Cancel this withdrawal?')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel withdrawal' }).click();
 
-    await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
+    await expect(page.getByText('No transactions yet')).toBeVisible();
     await expect(page.getByText('1,000.00 credits').first()).toBeVisible();
   });
 

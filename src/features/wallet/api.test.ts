@@ -5,7 +5,7 @@ import {
   createDeposit,
   getDeposit,
   getWallet,
-  listWithdrawals,
+  listTransactions,
   requestWithdrawal,
 } from './api';
 
@@ -61,6 +61,25 @@ describe('wallet API', () => {
     expect(call().url.pathname).toBe('/api/v1/wallet/deposits');
   });
 
+  it('lists the newest transactions of every type', async () => {
+    await listTransactions({});
+
+    expect(call().url.pathname).toBe('/api/v1/wallet/transactions');
+    expect(Object.fromEntries(call().url.searchParams)).toEqual({
+      limit: '20',
+    });
+  });
+
+  it('lists a later page of one type', async () => {
+    await listTransactions({ type: 'trade', cursor: 'abc+/=', limit: 50 });
+
+    expect(Object.fromEntries(call().url.searchParams)).toEqual({
+      limit: '50',
+      type: 'trade',
+      cursor: 'abc+/=',
+    });
+  });
+
   it('gets a deposit by id', async () => {
     await getDeposit('d-1');
 
@@ -82,13 +101,6 @@ describe('wallet API', () => {
       idempotencyKey: 'key-00000002',
     });
     expect(call().url.pathname).toBe('/api/v1/wallet/withdrawals');
-  });
-
-  it('lists withdrawals', async () => {
-    await listWithdrawals();
-
-    expect(call().url.pathname).toBe('/api/v1/wallet/withdrawals');
-    expect(call().url.searchParams.get('limit')).toBe('20');
   });
 
   it('cancels a withdrawal', async () => {
