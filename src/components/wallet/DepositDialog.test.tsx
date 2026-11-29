@@ -14,7 +14,7 @@ vi.mock('#/features/wallet/api', () => ({
   getDeposit: vi.fn(),
   createDeposit: vi.fn(),
   requestWithdrawal: vi.fn(),
-  listWithdrawals: vi.fn(),
+  listTransactions: vi.fn(),
   cancelWithdrawal: vi.fn(),
 }));
 

@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   queryOptions,
   useMutation,
   useQuery,
@@ -11,10 +12,10 @@ import {
   createDeposit,
   getDeposit,
   getWallet,
-  listWithdrawals,
+  listTransactions,
   requestWithdrawal,
 } from './api';
-import type { Deposit, WithdrawalDestination } from './api';
+import type { Deposit, TransactionType, WithdrawalDestination } from './api';
 
 // Every wallet query starts with this, so one invalidation refreshes them all.
 const WALLET_KEY = ['wallet'] as const;
@@ -24,18 +25,27 @@ export const walletQueryOptions = queryOptions({
   queryFn: getWallet,
 });
 
-export const withdrawalsQueryOptions = queryOptions({
-  queryKey: [...WALLET_KEY, 'withdrawals'] as const,
-  queryFn: () => listWithdrawals(),
-  select: (data) => data.withdrawals,
-});
+/** Rows per page of the transaction history. The table reserves room for this many. */
+export const TRANSACTIONS_PAGE_SIZE = 8;
+
+/*
+ * One page of the wallet's history. Under the wallet key, so a deposit or withdrawal refreshes it.
+ * The previous page stays on screen while the next one loads.
+ */
+export function useTransactions(
+  type: TransactionType | undefined,
+  cursor: string | undefined,
+) {
+  return useQuery({
+    queryKey: [...WALLET_KEY, 'transactions', type ?? 'all', cursor ?? null],
+    queryFn: () =>
+      listTransactions({ type, cursor, limit: TRANSACTIONS_PAGE_SIZE }),
+    placeholderData: keepPreviousData,
+  });
+}
 
 export function useWallet() {
   return useQuery(walletQueryOptions);
-}
-
-export function useWithdrawals() {
-  return useQuery(withdrawalsQueryOptions);
 }
 
 /*

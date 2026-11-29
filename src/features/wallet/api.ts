@@ -76,10 +76,41 @@ export function requestWithdrawal(
   });
 }
 
-export function listWithdrawals(limit = 20) {
-  return apiRequest<{ withdrawals: Array<Withdrawal> }>(
-    `/api/v1/wallet/withdrawals?limit=${limit}`,
-  );
+export type TransactionType = 'deposit' | 'withdrawal' | 'trade' | 'adjustment';
+
+/** One entry in the wallet's history. Pending ones haven't moved money yet. */
+export interface Transaction {
+  id: string;
+  type: TransactionType;
+  status: 'pending' | 'completed';
+  /** Signed: positive into the wallet. */
+  amount: number;
+  /** The wallet total after this entry; null while pending. */
+  balanceAfter: number | null;
+  /** The deposit, withdrawal or trade id. */
+  reference: string;
+  createdAt: string;
+}
+
+export interface TransactionPage {
+  items: Array<Transaction>;
+  /** Pass back to get the next, older page; null on the last page. */
+  nextCursor: string | null;
+}
+
+export function listTransactions({
+  type,
+  cursor,
+  limit = 20,
+}: {
+  type?: TransactionType;
+  cursor?: string;
+  limit?: number;
+}) {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (type) query.set('type', type);
+  if (cursor) query.set('cursor', cursor);
+  return apiRequest<TransactionPage>(`/api/v1/wallet/transactions?${query}`);
 }
 
 export function cancelWithdrawal(withdrawalId: string) {
