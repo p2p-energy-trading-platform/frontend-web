@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  cancelWithdrawal,
+  createDeposit,
+  getDeposit,
+  getWallet,
+  listWithdrawals,
+  requestWithdrawal,
+} from './api';
+
+vi.mock('#/env', () => ({
+  env: { VITE_API_BASE_URL: 'http://api.test' },
+}));
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function call(index = 0) {
+  const [url, init] = fetchMock.mock.calls[index] ?? [];
+  const headers = new Headers(init?.headers);
+  return {
+    url: new URL(String(url)),
+    method: init?.method ?? 'GET',
+    body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+    idempotencyKey: headers.get('idempotency-key'),
+  };
+}
+
+describe('wallet API', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockImplementation(() => Promise.resolve(json({})));
+  });
+
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it('gets the wallet', async () => {
+    await getWallet();
+
+    expect(call().url.pathname).toBe('/api/v1/wallet');
+  });
+
+  it('creates a deposit with an idempotency key', async () => {
+    await createDeposit(100_000, 'key-00000001');
+
+    expect(call()).toMatchObject({
+      method: 'POST',
+      body: { amount: 100_000 },
+      idempotencyKey: 'key-00000001',
+    });
+    expect(call().url.pathname).toBe('/api/v1/wallet/deposits');
+  });
+
+  it('gets a deposit by id', async () => {
+    await getDeposit('d-1');
+
+    expect(call().url.pathname).toBe('/api/v1/wallet/deposits/d-1');
+  });
+
+  it('requests a withdrawal with the bank details and an idempotency key', async () => {
+    const destination = {
+      accountHolderName: 'A',
+      bankName: 'B',
+      accountNumber: '1234',
+    };
+
+    await requestWithdrawal({ amount: 5_000, destination }, 'key-00000002');
+
+    expect(call()).toMatchObject({
+      method: 'POST',
+      body: { amount: 5_000, destination },
+      idempotencyKey: 'key-00000002',
+    });
+    expect(call().url.pathname).toBe('/api/v1/wallet/withdrawals');
+  });
+
+  it('lists withdrawals', async () => {
+    await listWithdrawals();
+
+    expect(call().url.pathname).toBe('/api/v1/wallet/withdrawals');
+    expect(call().url.searchParams.get('limit')).toBe('20');
+  });
+
+  it('cancels a withdrawal', async () => {
+    await cancelWithdrawal('w-1');
+
+    expect(call()).toMatchObject({ method: 'POST' });
+    expect(call().url.pathname).toBe('/api/v1/wallet/withdrawals/w-1/cancel');
+  });
+});
