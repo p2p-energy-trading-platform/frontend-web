@@ -14,6 +14,7 @@ vi.mock('#/features/wallet/api', () => ({
   createDeposit: vi.fn(),
   requestWithdrawal: vi.fn(),
   listTransactions: vi.fn(),
+  listWithdrawals: vi.fn(),
   cancelWithdrawal: vi.fn(),
 }));
 
@@ -57,7 +58,7 @@ describe('BalanceHero', () => {
 
     renderWithQuery(<BalanceHero />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
 
     await waitFor(() =>
       expect(screen.getByText('1,000.00 credits')).toBeTruthy(),

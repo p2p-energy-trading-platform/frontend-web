@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select';
+import { toast } from '#/components/ui/toast';
 import type { WithdrawalDestination } from '#/features/wallet/api';
 import { BANKS, OTHER_BANK } from '#/features/wallet/banks';
 import { useRequestWithdrawal } from '#/features/wallet/hooks';
@@ -135,6 +136,11 @@ export function WithdrawDialog({ available }: { available: number }) {
       inFlight.current = false;
     }
     close();
+    toast.add({
+      type: 'success',
+      title: 'Withdrawal requested.',
+      description: 'The amount is held until the payout is processed.',
+    });
   }
 
   return (

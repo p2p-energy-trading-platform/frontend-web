@@ -76,6 +76,12 @@ export function requestWithdrawal(
   });
 }
 
+export function listWithdrawals(limit = 20) {
+  return apiRequest<{ withdrawals: Array<Withdrawal> }>(
+    `/api/v1/wallet/withdrawals?limit=${limit}`,
+  );
+}
+
 export type TransactionType = 'deposit' | 'withdrawal' | 'trade' | 'adjustment';
 
 /** One entry in the wallet's history. Pending ones haven't moved money yet. */

@@ -22,6 +22,7 @@ vi.mock('./api', () => ({
   createDeposit: vi.fn(),
   requestWithdrawal: vi.fn(),
   listTransactions: vi.fn(),
+  listWithdrawals: vi.fn(),
   cancelWithdrawal: vi.fn(),
 }));
 

@@ -48,6 +48,7 @@ test.describe('Wallet', () => {
     api.on('GET', '/api/v1/wallet/transactions', {
       body: { items: [], nextCursor: null },
     });
+    api.on('GET', '/api/v1/wallet/withdrawals', { body: { withdrawals: [] } });
   });
 
   test('shows the real balance', async ({ page, api }) => {
@@ -90,13 +91,11 @@ test.describe('Wallet', () => {
 
     await page.goto('/wallet');
 
-    const table = page.getByRole('table');
-    await expect(table.getByText('-250.00')).toBeVisible();
-    await expect(table.getByText('Pending')).toBeVisible();
-    await expect(table.getByText('+1,000.00')).toBeVisible();
-    await expect(table.getByText('Completed')).toBeVisible();
+    await expect(page.getByText('-250.00 credits')).toBeVisible();
+    await expect(page.getByText(/· Pending$/)).toBeVisible();
+    await expect(page.getByText('+1,000.00 credits')).toBeVisible();
 
-    await page.getByRole('combobox', { name: 'Filter by type' }).click();
+    await page.getByRole('combobox', { name: 'Filter transactions' }).click();
     await page.getByRole('option', { name: 'Deposits', exact: true }).click();
 
     await expect(page.getByText('No deposits yet')).toBeVisible();
@@ -158,6 +157,9 @@ test.describe('Wallet', () => {
       api.on('GET', '/api/v1/wallet/transactions', {
         body: { items: [pendingWithdrawalRow], nextCursor: null },
       });
+      api.on('GET', '/api/v1/wallet/withdrawals', {
+        body: { withdrawals: [withdrawal('pending')] },
+      });
       return { status: 201, body: withdrawal('pending') };
     });
     api.on('POST', `/api/v1/wallet/withdrawals/${WITHDRAWAL_ID}/cancel`, () => {
@@ -165,6 +167,9 @@ test.describe('Wallet', () => {
       // A cancelled withdrawal moved no money, so it leaves the history.
       api.on('GET', '/api/v1/wallet/transactions', {
         body: { items: [], nextCursor: null },
+      });
+      api.on('GET', '/api/v1/wallet/withdrawals', {
+        body: { withdrawals: [withdrawal('cancelled')] },
       });
       return { body: withdrawal('cancelled') };
     });
@@ -181,16 +186,15 @@ test.describe('Wallet', () => {
     await page.getByRole('button', { name: 'Review withdrawal' }).click();
     await page.getByRole('button', { name: 'Confirm withdrawal' }).click();
 
-    const table = page.getByRole('table');
-    await expect(table.getByText('Pending', { exact: true })).toBeVisible();
-    await expect(table.getByText('-250.00')).toBeVisible();
+    await expect(page.getByText('Withdrawal requested.')).toBeVisible();
+    await expect(page.getByText('-250.00 credits')).toBeVisible();
+    await expect(page.getByText('Pending', { exact: true })).toBeVisible();
     await expect(page.getByText('750.00 credits').first()).toBeVisible();
 
-    await table.getByRole('button', { name: 'Cancel', exact: true }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('Cancel this withdrawal?')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Cancel withdrawal' }).click();
+    await page.getByRole('button', { name: 'Cancel withdrawal' }).click();
 
+    await expect(page.getByText('Withdrawal cancelled.')).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
     await expect(page.getByText('No transactions yet')).toBeVisible();
     await expect(page.getByText('1,000.00 credits').first()).toBeVisible();
   });
