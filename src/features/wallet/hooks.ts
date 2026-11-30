@@ -13,6 +13,7 @@ import {
   getDeposit,
   getWallet,
   listTransactions,
+  listWithdrawals,
   requestWithdrawal,
 } from './api';
 import type { Deposit, TransactionType, WithdrawalDestination } from './api';
@@ -23,6 +24,12 @@ const WALLET_KEY = ['wallet'] as const;
 export const walletQueryOptions = queryOptions({
   queryKey: WALLET_KEY,
   queryFn: getWallet,
+});
+
+export const withdrawalsQueryOptions = queryOptions({
+  queryKey: [...WALLET_KEY, 'withdrawals'] as const,
+  queryFn: () => listWithdrawals(),
+  select: (data) => data.withdrawals,
 });
 
 /** Rows per page of the transaction history. The table reserves room for this many. */
@@ -46,6 +53,10 @@ export function useTransactions(
 
 export function useWallet() {
   return useQuery(walletQueryOptions);
+}
+
+export function useWithdrawals() {
+  return useQuery(withdrawalsQueryOptions);
 }
 
 /*

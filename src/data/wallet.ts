@@ -12,7 +12,7 @@ export const walletBalance = {
   reserved: formatAed(2.13),
   lifetimeIn: formatAed(1284.5),
   verificationNote:
-    'Bank accounts are verified with two small test deposits. Verification usually takes 1–2 business days.',
+    'Bank accounts are verified via two micro-deposits (AED 0.01–0.99). Verification typically takes 1–2 business days.',
 };
 
 export const paymentCards: Array<PaymentCard> = [
@@ -28,24 +28,8 @@ export const paymentCards: Array<PaymentCard> = [
     id: 'c2',
     last4: '3802',
     brand: 'mastercard',
-    expiry: '04/28',
+    expiry: '04/26',
     verified: true,
-    isDefault: false,
-  },
-  {
-    id: 'c3',
-    last4: '1007',
-    brand: 'amex',
-    expiry: '11/27',
-    verified: true,
-    isDefault: false,
-  },
-  {
-    id: 'c4',
-    last4: '6650',
-    brand: 'visa',
-    expiry: '02/29',
-    verified: false,
     isDefault: false,
   },
 ];
@@ -53,36 +37,18 @@ export const paymentCards: Array<PaymentCard> = [
 export const bankAccounts: Array<BankAccount> = [
   {
     id: 'b1',
-    bankName: 'Bank of Ceylon',
-    maskedIban: '•••• •••• 3917',
+    bankName: 'Emirates NBD',
+    maskedIban: 'AE07 •••• •••• •••• 3917',
     last4: '3917',
     verified: true,
-    verifiedAt: '12 May 2026',
+    verifiedAt: '12 May 2025',
     isDefault: true,
   },
   {
     id: 'b2',
-    bankName: 'Commercial Bank of Ceylon',
-    maskedIban: '•••• •••• 5204',
+    bankName: 'Abu Dhabi CIB',
+    maskedIban: 'AE46 •••• •••• •••• 5204',
     last4: '5204',
-    verified: true,
-    verifiedAt: '3 Aug 2026',
-    isDefault: false,
-  },
-  {
-    id: 'b3',
-    bankName: 'Sampath Bank',
-    maskedIban: '•••• •••• 8841',
-    last4: '8841',
-    verified: true,
-    verifiedAt: '20 Sep 2026',
-    isDefault: false,
-  },
-  {
-    id: 'b4',
-    bankName: 'Hatton National Bank',
-    maskedIban: '•••• •••• 0263',
-    last4: '0263',
     verified: false,
     isDefault: false,
   },

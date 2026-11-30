@@ -6,6 +6,7 @@ import {
   getDeposit,
   getWallet,
   listTransactions,
+  listWithdrawals,
   requestWithdrawal,
 } from './api';
 
@@ -101,6 +102,13 @@ describe('wallet API', () => {
       idempotencyKey: 'key-00000002',
     });
     expect(call().url.pathname).toBe('/api/v1/wallet/withdrawals');
+  });
+
+  it('lists withdrawals', async () => {
+    await listWithdrawals();
+
+    expect(call().url.pathname).toBe('/api/v1/wallet/withdrawals');
+    expect(call().url.searchParams.get('limit')).toBe('20');
   });
 
   it('cancels a withdrawal', async () => {
