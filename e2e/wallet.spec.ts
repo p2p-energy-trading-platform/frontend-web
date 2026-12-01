@@ -91,9 +91,11 @@ test.describe('Wallet', () => {
 
     await page.goto('/wallet');
 
-    await expect(page.getByText('-250.00 credits')).toBeVisible();
-    await expect(page.getByText(/· Pending$/)).toBeVisible();
-    await expect(page.getByText('+1,000.00 credits')).toBeVisible();
+    const table = page.getByRole('table');
+    await expect(table.getByText('-250.00')).toBeVisible();
+    await expect(table.getByText('Pending')).toBeVisible();
+    await expect(table.getByText('+1,000.00')).toBeVisible();
+    await expect(table.getByText('Completed')).toBeVisible();
 
     await page.getByRole('combobox', { name: 'Filter transactions' }).click();
     await page.getByRole('option', { name: 'Deposits', exact: true }).click();
@@ -187,8 +189,8 @@ test.describe('Wallet', () => {
     await page.getByRole('button', { name: 'Confirm withdrawal' }).click();
 
     await expect(page.getByText('Withdrawal requested.')).toBeVisible();
-    await expect(page.getByText('-250.00 credits')).toBeVisible();
-    await expect(page.getByText('Pending', { exact: true })).toBeVisible();
+    await expect(page.getByRole('table').getByText('-250.00')).toBeVisible();
+    await expect(page.getByText('Pending', { exact: true })).toHaveCount(2);
     await expect(page.getByText('750.00 credits').first()).toBeVisible();
 
     await page.getByRole('button', { name: 'Cancel withdrawal' }).click();
