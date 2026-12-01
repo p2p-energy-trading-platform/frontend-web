@@ -1,11 +1,7 @@
-import {
-  AlertTriangle,
-  ArrowDownLeft,
-  ArrowUpRight,
-  ReceiptText,
-} from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, ReceiptText } from 'lucide-react';
 import { useState } from 'react';
 
+import { Badge } from '#/components/ui/badge';
 import { Button } from '#/components/ui/button';
 import { Card } from '#/components/ui/card';
 import { EmptyState } from '#/components/ui/empty-state';
@@ -19,10 +15,21 @@ import {
   SelectValue,
 } from '#/components/ui/select';
 import { Skeleton } from '#/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '#/components/ui/table';
 import { MARKET_LOCALE } from '#/data/currency';
 import type { Transaction, TransactionType } from '#/features/wallet/api';
 import { useTransactions } from '#/features/wallet/hooks';
-import { formatCreditChange } from '#/features/wallet/money';
+import {
+  formatCreditAmount,
+  formatCreditChange,
+} from '#/features/wallet/money';
 
 const ALL = 'all';
 
@@ -41,24 +48,15 @@ const FILTER_LABELS: Record<string, string> = {
   adjustment: 'Adjustments',
 };
 
-const dateFormat = new Intl.DateTimeFormat(MARKET_LOCALE, {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
+const dayFormat = new Intl.DateTimeFormat(MARKET_LOCALE, {
+  dateStyle: 'medium',
+});
+const timeFormat = new Intl.DateTimeFormat(MARKET_LOCALE, {
+  timeStyle: 'short',
 });
 
 function isTransactionType(value: string): value is TransactionType {
   return value in TYPE_LABELS;
-}
-
-function formatDate(iso: string): string {
-  const parts = dateFormat.formatToParts(new Date(iso));
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? '';
-  const period = get('dayPeriod');
-  return `${get('day')} ${get('month')} ${get('year')} · ${get('hour')}:${get('minute')}${period ? ` ${period.toUpperCase()}` : ''}`;
 }
 
 export function TransactionHistory() {
@@ -158,9 +156,33 @@ export function TransactionHistory() {
         />
       ) : (
         <>
-          {page.data.items.map((transaction) => (
-            <TransactionRow key={transaction.id} transaction={transaction} />
-          ))}
+          <Table aria-busy={page.isPlaceholderData}>
+            <TableHeader>
+              <TableRow className="h-14">
+                <TableHead className="text-center">Date</TableHead>
+                <TableHead className="text-center">Type</TableHead>
+                <TableHead className="text-center whitespace-normal">
+                  Amount (credits)
+                </TableHead>
+                {/* Narrow screens drop the least needed columns instead of scrolling. */}
+                <TableHead className="hidden text-center whitespace-normal md:table-cell">
+                  Balance (credits)
+                </TableHead>
+                <TableHead className="hidden text-center 2xl:table-cell">
+                  Reference
+                </TableHead>
+                <TableHead className="text-center">Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {page.data.items.map((transaction) => (
+                <TransactionRow
+                  key={transaction.id}
+                  transaction={transaction}
+                />
+              ))}
+            </TableBody>
+          </Table>
 
           {paged ? (
             <div className="flex justify-end gap-2">
@@ -191,35 +213,50 @@ export function TransactionHistory() {
 }
 
 function TransactionRow({ transaction }: { transaction: Transaction }) {
-  const incoming = transaction.amount > 0;
   const pending = transaction.status === 'pending';
 
+  // A pending amount hasn't moved the balance yet, so it is muted rather than coloured.
+  const amountColor = pending
+    ? 'text-text-tertiary'
+    : transaction.amount > 0
+      ? 'text-feedback-success-text'
+      : 'text-text-primary';
+
   return (
-    <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-      <div className="flex items-center gap-3">
-        {incoming ? (
-          <ArrowUpRight className="size-5 text-text-secondary" />
-        ) : (
-          <ArrowDownLeft className="size-5 text-text-secondary" />
-        )}
-
-        <div>
-          <p className="text-text-primary">{TYPE_LABELS[transaction.type]}</p>
-
-          <p className="text-caption text-text-secondary">
-            {formatDate(transaction.createdAt)}
-            {pending ? ' · Pending' : ''}
-          </p>
+    <TableRow className="h-14">
+      <TableCell className="whitespace-nowrap">
+        <div>{dayFormat.format(new Date(transaction.createdAt))}</div>
+        <div className="text-caption text-text-tertiary">
+          {timeFormat.format(new Date(transaction.createdAt))}
         </div>
-      </div>
-
-      <p
-        className={
-          incoming ? 'text-feedback-success-text' : 'text-text-primary'
-        }
+      </TableCell>
+      <TableCell className="text-center">
+        {TYPE_LABELS[transaction.type]}
+      </TableCell>
+      <TableCell
+        className={`text-center whitespace-nowrap tabular-nums ${amountColor}`}
       >
-        {formatCreditChange(transaction.amount)} credits
-      </p>
-    </div>
+        {formatCreditChange(transaction.amount)}
+      </TableCell>
+      <TableCell className="hidden text-center whitespace-nowrap tabular-nums text-text-secondary md:table-cell">
+        {transaction.balanceAfter === null
+          ? '—'
+          : formatCreditAmount(transaction.balanceAfter)}
+      </TableCell>
+      <TableCell className="hidden text-center 2xl:table-cell">
+        <span className="font-mono text-caption" title={transaction.reference}>
+          {transaction.reference.slice(0, 8)}
+        </span>
+      </TableCell>
+      <TableCell className="text-center">
+        {pending ? (
+          <Badge className="border-feedback-warning-border bg-feedback-warning-background text-feedback-warning-text">
+            Pending
+          </Badge>
+        ) : (
+          <span className="text-caption text-text-tertiary">Completed</span>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { listTransactions } from '#/features/wallet/api';
@@ -52,18 +52,31 @@ describe('TransactionHistory', () => {
     vi.clearAllMocks();
   });
 
-  it('shows each transaction with its type, amount and whether it is pending', async () => {
+  it('shows each transaction in a table with its amount, balance, reference and status', async () => {
     vi.mocked(listTransactions).mockResolvedValue(page());
 
     renderWithQuery(<TransactionHistory />);
 
     expect(screen.getByLabelText('Loading transactions')).toBeTruthy();
 
-    expect(await screen.findByText('Withdrawal')).toBeTruthy();
-    expect(screen.getByText('-250.00 credits')).toBeTruthy();
-    expect(screen.getByText(/· Pending$/)).toBeTruthy();
-    expect(screen.getByText('Deposit')).toBeTruthy();
-    expect(screen.getByText('+1,000.00 credits')).toBeTruthy();
+    await screen.findByRole('table');
+
+    // The first row is the header.
+    const [pending, completed] = screen.getAllByRole('row').slice(1);
+    const pendingCells = within(pending);
+    expect(pendingCells.getByText('Withdrawal')).toBeTruthy();
+    expect(pendingCells.getByText('-250.00')).toBeTruthy();
+    expect(pendingCells.getByText('—')).toBeTruthy();
+    expect(pendingCells.getByText('Pending')).toBeTruthy();
+    expect(
+      pendingCells.getByTitle(PENDING_WITHDRAWAL.reference).textContent,
+    ).toBe('b2c3d4e5');
+
+    const completedCells = within(completed);
+    expect(completedCells.getByText('Deposit')).toBeTruthy();
+    expect(completedCells.getByText('+1,000.00')).toBeTruthy();
+    expect(completedCells.getByText('1,000.00')).toBeTruthy();
+    expect(completedCells.getByText('Completed')).toBeTruthy();
     expect(listTransactions).toHaveBeenCalledWith({
       type: undefined,
       cursor: undefined,
@@ -106,7 +119,7 @@ describe('TransactionHistory', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
-    expect(await screen.findByText('+5.00 credits')).toBeTruthy();
+    expect(await screen.findByText('+5.00')).toBeTruthy();
     expect(listTransactions).toHaveBeenLastCalledWith({
       type: undefined,
       cursor: 'page-2',
