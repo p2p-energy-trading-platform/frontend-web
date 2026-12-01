@@ -9,16 +9,6 @@ export interface PaymentCard {
   isDefault: boolean;
 }
 
-export interface BankAccount {
-  id: string;
-  bankName: string;
-  maskedIban: string;
-  last4: string;
-  verified: boolean;
-  verifiedAt?: string;
-  isDefault: boolean;
-}
-
 export interface WalletTransaction {
   title: string;
   date: string;
