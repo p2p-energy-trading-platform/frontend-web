@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDeposit } from '#/features/wallet/api';
 import { PENDING_DEPOSIT_KEY } from '#/features/wallet/hooks';
-import { ApiError } from '#/lib/api-client';
+import { ApiError, NetworkError } from '#/lib/api-client';
 import { DepositDialog } from './DepositDialog';
 import { renderWithQuery } from './wallet-test-utils';
 
@@ -92,5 +92,40 @@ describe('DepositDialog', () => {
 
     expect(await screen.findByText(/maximum deposit/)).toBeTruthy();
     expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('retries a failed deposit with the same key, so billing returns the first deposit', async () => {
+    vi.mocked(createDeposit).mockRejectedValue(new NetworkError());
+    renderWithQuery(<DepositDialog redirect={vi.fn()} />);
+
+    openAndEnter('1000');
+    await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(1));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Continue to payment' }),
+    );
+    await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(2));
+
+    const calls = vi.mocked(createDeposit).mock.calls;
+    expect(calls[1]?.[1]).toBe(calls[0]?.[1]);
+  });
+
+  it('uses a new key when the amount changes after a failed attempt', async () => {
+    vi.mocked(createDeposit).mockRejectedValue(new NetworkError());
+    renderWithQuery(<DepositDialog redirect={vi.fn()} />);
+
+    openAndEnter('1000');
+    await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+      target: { value: '2000' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Continue to payment' }),
+    );
+    await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(2));
+
+    // Reusing the key for a different amount would be refused as a conflict.
+    const calls = vi.mocked(createDeposit).mock.calls;
+    expect(calls[1]?.[0]).toBe(200_000);
+    expect(calls[1]?.[1]).not.toBe(calls[0]?.[1]);
   });
 });

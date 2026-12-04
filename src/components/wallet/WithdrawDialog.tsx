@@ -28,6 +28,7 @@ import {
 } from '#/components/ui/select';
 import { toast } from '#/components/ui/toast';
 import type { WithdrawalDestination } from '#/features/wallet/api';
+import { useIdempotencyKey } from '#/features/wallet/idempotency';
 import { BANKS, OTHER_BANK } from '#/features/wallet/banks';
 import { useRequestWithdrawal } from '#/features/wallet/hooks';
 import {
@@ -56,11 +57,7 @@ interface Review {
 export function WithdrawDialog({ available }: { available: number }) {
   const [open, setOpen] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
-  // One key per withdrawal attempt. Billing doesn't dedupe withdrawals yet, so the confirm
-  // button is also disabled while a request is in flight.
-  const [idempotencyKey, setIdempotencyKey] = useState(() =>
-    crypto.randomUUID(),
-  );
+  const idempotency = useIdempotencyKey();
   const requestWithdrawal = useRequestWithdrawal();
   // isPending only updates on the next render, so a fast second click would still get through.
   const inFlight = useRef(false);
@@ -122,14 +119,17 @@ export function WithdrawDialog({ available }: { available: number }) {
     setReview(null);
     form.reset();
     requestWithdrawal.reset();
-    setIdempotencyKey(crypto.randomUUID());
+    idempotency.reset();
   }
 
   async function confirm() {
     if (review === null || inFlight.current) return;
     inFlight.current = true;
     try {
-      await requestWithdrawal.mutateAsync({ ...review, idempotencyKey });
+      await requestWithdrawal.mutateAsync({
+        ...review,
+        idempotencyKey: idempotency.keyFor(review),
+      });
     } catch {
       return;
     } finally {
