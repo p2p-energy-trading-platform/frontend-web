@@ -13,10 +13,21 @@ export const MIN_DEPOSIT_UNITS = 50_000;
 export const MAX_DEPOSIT_UNITS = 1_000_000_000;
 export const MIN_WITHDRAWAL_UNITS = 1_000;
 
-export function formatCredits(units: number): string {
+/** Credits as a plain number, "1,500.00", for where the unit is shown elsewhere. */
+export function formatCreditAmount(units: number): string {
   const whole = Math.trunc(units / UNITS_PER_CREDIT);
   const cents = Math.abs(units % UNITS_PER_CREDIT);
-  return `${whole.toLocaleString(MARKET_LOCALE)}.${String(cents).padStart(2, '0')} credits`;
+  return `${whole.toLocaleString(MARKET_LOCALE)}.${String(cents).padStart(2, '0')}`;
+}
+
+export function formatCredits(units: number): string {
+  return `${formatCreditAmount(units)} credits`;
+}
+
+/** A change to the balance, with its direction and no unit: "+1,000.00" or "-250.00". */
+export function formatCreditChange(units: number): string {
+  const sign = units > 0 ? '+' : units < 0 ? '-' : '';
+  return sign + formatCreditAmount(Math.abs(units));
 }
 
 // What Stripe charges, in the currency billing chose. The UI never assumes one.

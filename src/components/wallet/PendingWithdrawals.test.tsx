@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { cancelWithdrawal, listWithdrawals } from '#/features/wallet/api';
+import { toast } from '#/components/ui/toast';
 import { PendingWithdrawals } from './PendingWithdrawals';
 import { renderWithQuery, withdrawal } from './wallet-test-utils';
 
@@ -12,9 +13,11 @@ vi.mock('#/features/wallet/api', () => ({
   getDeposit: vi.fn(),
   createDeposit: vi.fn(),
   requestWithdrawal: vi.fn(),
+  listTransactions: vi.fn(),
   listWithdrawals: vi.fn(),
   cancelWithdrawal: vi.fn(),
 }));
+vi.mock('#/components/ui/toast', () => ({ toast: { add: vi.fn() } }));
 
 describe('PendingWithdrawals', () => {
   beforeEach(() => {
@@ -61,6 +64,36 @@ describe('PendingWithdrawals', () => {
 
     await waitFor(() => expect(cancelWithdrawal).toHaveBeenCalledWith('w-1'));
     expect(await screen.findByText('Cancelled')).toBeTruthy();
+    expect(toast.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'success',
+        title: 'Withdrawal cancelled.',
+      }),
+    );
+  });
+
+  it('reports a failed cancel in a toast', async () => {
+    vi.mocked(listWithdrawals).mockResolvedValue({
+      withdrawals: [withdrawal()],
+    });
+    vi.mocked(cancelWithdrawal).mockRejectedValue(
+      new Error('Withdrawal is no longer pending.'),
+    );
+
+    renderWithQuery(<PendingWithdrawals />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Cancel withdrawal' }),
+    );
+
+    await waitFor(() =>
+      expect(toast.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          title: "Couldn't cancel the withdrawal",
+          description: 'Withdrawal is no longer pending.',
+        }),
+      ),
+    );
   });
 
   it('shows nothing when there are no withdrawals', async () => {

@@ -1,7 +1,7 @@
 import WalletView from '#/components/wallet/WalletView';
 import { createFileRoute } from '@tanstack/react-router';
 
-import type { DepositResult } from '#/components/wallet/DepositReturnBanner';
+import type { DepositResult } from '#/components/wallet/DepositReturnStatus';
 
 interface WalletSearch {
   // Set by Stripe Checkout when it sends the user back.

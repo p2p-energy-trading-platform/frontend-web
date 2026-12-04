@@ -1,7 +1,8 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
+import { useCallback } from 'react';
 
 import { BalanceHero } from '#/components/wallet/BalanceHero';
-import { DepositReturnBanner } from '#/components/wallet/DepositReturnBanner';
+import { DepositReturnStatus } from '#/components/wallet/DepositReturnStatus';
 import { PaymentMethods } from '#/components/wallet/PaymentMethods.tsx';
 import { PendingWithdrawals } from '#/components/wallet/PendingWithdrawals';
 import { TransactionHistory } from '#/components/wallet/TransactionHistory';
@@ -9,15 +10,14 @@ import { TransactionHistory } from '#/components/wallet/TransactionHistory';
 export default function WalletView() {
   const { deposit } = useSearch({ from: '/_authenticated/wallet' });
   const navigate = useNavigate();
+  const clearDepositReturn = useCallback(
+    () => void navigate({ to: '/wallet', search: {}, replace: true }),
+    [navigate],
+  );
 
   return (
     <main className="mx-auto flex w-full flex-col gap-5 p-6">
-      <DepositReturnBanner
-        result={deposit}
-        onDismiss={() =>
-          void navigate({ to: '/wallet', search: {}, replace: true })
-        }
-      />
+      <DepositReturnStatus result={deposit} onSettled={clearDepositReturn} />
 
       <BalanceHero />
 
