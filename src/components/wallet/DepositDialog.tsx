@@ -23,6 +23,7 @@ import {
   rememberPendingDeposit,
   useCreateDeposit,
 } from '#/features/wallet/hooks';
+import { useIdempotencyKey } from '#/features/wallet/idempotency';
 import {
   formatCredits,
   MIN_DEPOSIT_UNITS,
@@ -32,10 +33,6 @@ import { depositSchema } from '#/features/wallet/schemas';
 import type { DepositValues } from '#/features/wallet/schemas';
 import { formatFieldError } from '#/lib/form-errors';
 
-function newIdempotencyKey(): string {
-  return crypto.randomUUID();
-}
-
 export function DepositDialog({
   redirect = (url: string) => window.location.assign(url),
 }: {
@@ -43,8 +40,7 @@ export function DepositDialog({
   redirect?: (url: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  // One key per deposit attempt, so a retry after a network error reuses the same deposit.
-  const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
+  const idempotency = useIdempotencyKey();
   const createDeposit = useCreateDeposit();
 
   const form = useForm({
@@ -57,7 +53,10 @@ export function DepositDialog({
 
       let deposit;
       try {
-        deposit = await createDeposit.mutateAsync({ amount, idempotencyKey });
+        deposit = await createDeposit.mutateAsync({
+          amount,
+          idempotencyKey: idempotency.keyFor(amount),
+        });
       } catch {
         return;
       }
@@ -76,7 +75,7 @@ export function DepositDialog({
         if (!next) {
           form.reset();
           createDeposit.reset();
-          setIdempotencyKey(newIdempotencyKey());
+          idempotency.reset();
         }
       }}
     >
