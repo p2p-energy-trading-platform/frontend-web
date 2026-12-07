@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   queryOptions,
   useMutation,
   useQuery,
@@ -8,13 +9,18 @@ import { useEffect, useState } from 'react';
 
 import {
   cancelWithdrawal,
+  createCardSetupSession,
   createDeposit,
   getDeposit,
   getWallet,
+  listPaymentMethods,
+  listTransactions,
   listWithdrawals,
+  removePaymentMethod,
   requestWithdrawal,
+  setDefaultPaymentMethod,
 } from './api';
-import type { Deposit, WithdrawalDestination } from './api';
+import type { Deposit, TransactionType, WithdrawalDestination } from './api';
 
 // Every wallet query starts with this, so one invalidation refreshes them all.
 const WALLET_KEY = ['wallet'] as const;
@@ -29,6 +35,25 @@ export const withdrawalsQueryOptions = queryOptions({
   queryFn: () => listWithdrawals(),
   select: (data) => data.withdrawals,
 });
+
+/** Rows per page of the transaction history. The table reserves room for this many. */
+export const TRANSACTIONS_PAGE_SIZE = 8;
+
+/*
+ * One page of the wallet's history. Under the wallet key, so a deposit or withdrawal refreshes it.
+ * The previous page stays on screen while the next one loads.
+ */
+export function useTransactions(
+  type: TransactionType | undefined,
+  cursor: string | undefined,
+) {
+  return useQuery({
+    queryKey: [...WALLET_KEY, 'transactions', type ?? 'all', cursor ?? null],
+    queryFn: () =>
+      listTransactions({ type, cursor, limit: TRANSACTIONS_PAGE_SIZE }),
+    placeholderData: keepPreviousData,
+  });
+}
 
 export function useWallet() {
   return useQuery(walletQueryOptions);
@@ -57,10 +82,13 @@ export function useCreateDeposit() {
     mutationFn: ({
       amount,
       idempotencyKey,
+      paymentMethodId,
     }: {
       amount: number;
       idempotencyKey: string;
-    }) => createDeposit(amount, idempotencyKey),
+      /** A saved card to charge at once, instead of opening Stripe Checkout. */
+      paymentMethodId?: string;
+    }) => createDeposit(amount, idempotencyKey, paymentMethodId),
   });
 }
 
@@ -142,5 +170,43 @@ export function useCancelWithdrawal() {
   return useMutation({
     mutationFn: (withdrawalId: string) => cancelWithdrawal(withdrawalId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+  });
+}
+
+export const paymentMethodsQueryOptions = queryOptions({
+  queryKey: [...WALLET_KEY, 'payment-methods'] as const,
+  queryFn: listPaymentMethods,
+  select: (data) => data.paymentMethods,
+});
+
+export function usePaymentMethods() {
+  return useQuery(paymentMethodsQueryOptions);
+}
+
+export function useCreateCardSetupSession() {
+  return useMutation({ mutationFn: createCardSetupSession });
+}
+
+export function useRemovePaymentMethod() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (paymentMethodId: string) =>
+      removePaymentMethod(paymentMethodId),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: paymentMethodsQueryOptions.queryKey,
+      }),
+  });
+}
+
+export function useSetDefaultPaymentMethod() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (paymentMethodId: string) =>
+      setDefaultPaymentMethod(paymentMethodId),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: paymentMethodsQueryOptions.queryKey,
+      }),
   });
 }
