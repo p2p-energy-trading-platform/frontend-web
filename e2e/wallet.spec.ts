@@ -42,6 +42,21 @@ function mockWallet(api: MockApi, available: number, reserved = 0) {
   api.on('GET', '/api/v1/wallet', { body: wallet(available, reserved) });
 }
 
+const visa = {
+  id: 'pm_visa',
+  brand: 'visa',
+  last4: '4242',
+  expMonth: 9,
+  expYear: 2027,
+  isDefault: true,
+};
+
+function mockCards(api: MockApi, paymentMethods: Array<typeof visa>) {
+  api.on('GET', '/api/v1/wallet/payment-methods', {
+    body: { paymentMethods },
+  });
+}
+
 test.describe('Wallet', () => {
   test.beforeEach(({ api }) => {
     api.signIn();
@@ -49,6 +64,7 @@ test.describe('Wallet', () => {
       body: { items: [], nextCursor: null },
     });
     api.on('GET', '/api/v1/wallet/withdrawals', { body: { withdrawals: [] } });
+    mockCards(api, []);
   });
 
   test('shows the real balance', async ({ page, api }) => {
@@ -147,6 +163,83 @@ test.describe('Wallet', () => {
     expect(
       api.requests.find(({ path }) => path === '/api/v1/wallet/deposits')?.body,
     ).toEqual({ amount: 100_000 });
+  });
+
+  test('pays with a saved card in one click', async ({ page, api }) => {
+    mockWallet(api, 0);
+    mockCards(api, [visa]);
+    // Charged at once: no Stripe page, the webhook credits it moments later.
+    api.on('POST', '/api/v1/wallet/deposits', {
+      status: 201,
+      body: {
+        depositId: DEPOSIT_ID,
+        status: 'pending',
+        amount: 100_000,
+        chargeCurrency: 'lkr',
+        chargeAmount: 100_000,
+        createdAt: NOW,
+      },
+    });
+    api.on('GET', `/api/v1/wallet/deposits/${DEPOSIT_ID}`, () => {
+      mockWallet(api, 100_000);
+      return {
+        body: {
+          depositId: DEPOSIT_ID,
+          status: 'completed',
+          amount: 100_000,
+          chargeCurrency: 'lkr',
+          chargeAmount: 100_000,
+          createdAt: NOW,
+        },
+      };
+    });
+
+    await page.goto('/wallet');
+    await page.getByRole('button', { name: 'Deposit' }).click();
+    await expect(
+      page.getByRole('combobox', { name: 'Pay with' }),
+    ).toContainText('4242');
+    await page.getByLabel('Amount (credits)').fill('1000');
+    await page.getByRole('button', { name: 'Pay now' }).click();
+
+    await expect(
+      page.getByText('1,000.00 credits added to your wallet'),
+    ).toBeVisible();
+    expect(
+      api.requests.find(({ path }) => path === '/api/v1/wallet/deposits')?.body,
+    ).toEqual({ amount: 100_000, paymentMethodId: 'pm_visa' });
+  });
+
+  test('adds a card on Stripe, then removes it', async ({ page, api }) => {
+    mockWallet(api, 0);
+    // Stands in for Stripe: the setup page sends the user straight back with the card saved.
+    api.on('POST', '/api/v1/wallet/payment-methods/setup-session', () => {
+      mockCards(api, [visa]);
+      return {
+        status: 201,
+        body: { checkoutUrl: `${APP_ORIGIN}/wallet?card=added` },
+      };
+    });
+    api.on('DELETE', '/api/v1/wallet/payment-methods/pm_visa', () => {
+      mockCards(api, []);
+      return { status: 204 };
+    });
+
+    await page.goto('/wallet');
+    await expect(page.getByText('No saved cards')).toBeVisible();
+    await page.getByRole('button', { name: 'Add' }).click();
+
+    await expect(page.getByText('Card saved')).toBeVisible();
+    await expect(page.getByText('•••• 4242')).toBeVisible();
+
+    await page
+      .getByRole('button', { name: 'Options for card ending 4242' })
+      .click();
+    await page.getByRole('menuitem', { name: 'Remove card' }).click();
+    await page.getByRole('button', { name: 'Remove card' }).click();
+
+    await expect(page.getByText('Card ending 4242 removed')).toBeVisible();
+    await expect(page.getByText('No saved cards')).toBeVisible();
   });
 
   test('requests a withdrawal, shows it pending and cancels it', async ({

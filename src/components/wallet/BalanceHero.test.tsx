@@ -16,6 +16,7 @@ vi.mock('#/features/wallet/api', () => ({
   listTransactions: vi.fn(),
   listWithdrawals: vi.fn(),
   cancelWithdrawal: vi.fn(),
+  listPaymentMethods: vi.fn(() => Promise.resolve({ paymentMethods: [] })),
 }));
 
 describe('BalanceHero', () => {

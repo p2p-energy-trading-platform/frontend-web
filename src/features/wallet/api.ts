@@ -51,11 +51,21 @@ export function getWallet() {
   return apiRequest<Wallet>('/api/v1/wallet');
 }
 
-export function createDeposit(amount: number, idempotencyKey: string) {
+/**
+ * With a saved card the deposit is charged at once and has no checkoutUrl, unless the bank asks
+ * for 3-D Secure: then checkoutUrl is the bank's page.
+ */
+export function createDeposit(
+  amount: number,
+  idempotencyKey: string,
+  paymentMethodId?: string,
+) {
   return apiRequest<Deposit>('/api/v1/wallet/deposits', {
     method: 'POST',
     headers: { 'Idempotency-Key': idempotencyKey },
-    body: JSON.stringify({ amount }),
+    body: JSON.stringify(
+      paymentMethodId === undefined ? { amount } : { amount, paymentMethodId },
+    ),
   });
 }
 
@@ -123,5 +133,44 @@ export function cancelWithdrawal(withdrawalId: string) {
   return apiRequest<Withdrawal>(
     `/api/v1/wallet/withdrawals/${encodeURIComponent(withdrawalId)}/cancel`,
     { method: 'POST' },
+  );
+}
+
+/** A card saved with Stripe. The card details themselves stay with Stripe. */
+export interface PaymentMethod {
+  id: string;
+  /** Stripe's brand name, such as visa, mastercard or amex. */
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+  isDefault: boolean;
+}
+
+export function listPaymentMethods() {
+  return apiRequest<{ paymentMethods: Array<PaymentMethod> }>(
+    '/api/v1/wallet/payment-methods',
+  );
+}
+
+/** Stripe's page for adding a card. It sends the user back to /wallet?card=added. */
+export function createCardSetupSession() {
+  return apiRequest<{ checkoutUrl: string }>(
+    '/api/v1/wallet/payment-methods/setup-session',
+    { method: 'POST' },
+  );
+}
+
+export function removePaymentMethod(paymentMethodId: string) {
+  return apiRequest<undefined>(
+    `/api/v1/wallet/payment-methods/${encodeURIComponent(paymentMethodId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function setDefaultPaymentMethod(paymentMethodId: string) {
+  return apiRequest<undefined>(
+    `/api/v1/wallet/payment-methods/${encodeURIComponent(paymentMethodId)}/default`,
+    { method: 'PUT' },
   );
 }

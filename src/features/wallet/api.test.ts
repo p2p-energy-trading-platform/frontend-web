@@ -2,12 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   cancelWithdrawal,
+  createCardSetupSession,
   createDeposit,
   getDeposit,
   getWallet,
+  listPaymentMethods,
   listTransactions,
   listWithdrawals,
+  removePaymentMethod,
   requestWithdrawal,
+  setDefaultPaymentMethod,
 } from './api';
 
 vi.mock('#/env', () => ({
@@ -116,5 +120,47 @@ describe('wallet API', () => {
 
     expect(call()).toMatchObject({ method: 'POST' });
     expect(call().url.pathname).toBe('/api/v1/wallet/withdrawals/w-1/cancel');
+  });
+  it('charges a saved card when one is given', async () => {
+    await createDeposit(100_000, 'key-00000001', 'pm_123');
+
+    expect(call()).toMatchObject({
+      method: 'POST',
+      body: { amount: 100_000, paymentMethodId: 'pm_123' },
+    });
+  });
+
+  it('lists the saved cards', async () => {
+    await listPaymentMethods();
+
+    expect(call().url.pathname).toBe('/api/v1/wallet/payment-methods');
+  });
+
+  it("opens Stripe's page for adding a card", async () => {
+    await createCardSetupSession();
+
+    expect(call()).toMatchObject({ method: 'POST', body: undefined });
+    expect(call().url.pathname).toBe(
+      '/api/v1/wallet/payment-methods/setup-session',
+    );
+  });
+
+  it('removes a card', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(removePaymentMethod('pm_123')).resolves.toBeUndefined();
+    expect(call().method).toBe('DELETE');
+    expect(call().url.pathname).toBe('/api/v1/wallet/payment-methods/pm_123');
+  });
+
+  it('makes a card the default', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await setDefaultPaymentMethod('pm_123');
+
+    expect(call().method).toBe('PUT');
+    expect(call().url.pathname).toBe(
+      '/api/v1/wallet/payment-methods/pm_123/default',
+    );
   });
 });

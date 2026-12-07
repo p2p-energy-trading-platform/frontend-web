@@ -1,19 +1,34 @@
-import { Check, CreditCard, Trash2 } from 'lucide-react';
+import {
+  Check,
+  CreditCard,
+  EllipsisVertical,
+  Star,
+  Trash2,
+} from 'lucide-react';
 
 import { Button } from '#/components/ui/button';
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '#/components/ui/tooltip';
-import type { PaymentCard } from './payment-types';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '#/components/ui/dropdown-menu';
+import type { PaymentMethod } from '#/features/wallet/api';
 import { CardLogo } from './CardLogo';
 
 interface CardListProps {
-  cards: PaymentCard[];
+  cards: Array<PaymentMethod>;
+  onSetDefault: (card: PaymentMethod) => void;
+  onRemove: (card: PaymentMethod) => void;
 }
 
-export function CardList({ cards }: CardListProps) {
+export function formatExpiry(card: PaymentMethod): string {
+  const month = String(card.expMonth).padStart(2, '0');
+  const year = String(card.expYear % 100).padStart(2, '0');
+  return `${month}/${year}`;
+}
+
+export function CardList({ cards, onSetDefault, onRemove }: CardListProps) {
   return (
     <div className="space-y-2 w-full">
       {cards.map((card) => (
@@ -37,29 +52,44 @@ export function CardList({ cards }: CardListProps) {
                 </span>
               )}
 
-              {card.verified && <Check size={11} className="text-accent" />}
+              {/* Stripe checked the card when it was saved. */}
+              <Check size={11} className="text-accent" />
             </div>
 
             <p className="text-caption text-text-tertiary mt-0.5">
-              Expires {card.expiry} · Deposit only
+              Expires {formatExpiry(card)} · Deposit only
             </p>
           </div>
 
-          <Tooltip>
-            <TooltipTrigger
+          <DropdownMenu>
+            <DropdownMenuTrigger
               render={
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Remove card ending ${card.last4}`}
+                  aria-label={`Options for card ending ${card.last4}`}
                 />
               }
             >
-              <Trash2 />
-            </TooltipTrigger>
-            <TooltipContent>Remove card</TooltipContent>
-          </Tooltip>
+              <EllipsisVertical />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto">
+              {!card.isDefault && (
+                <DropdownMenuItem onClick={() => onSetDefault(card)}>
+                  <Star />
+                  Set as default
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => onRemove(card)}
+              >
+                <Trash2 />
+                Remove card
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ))}
     </div>

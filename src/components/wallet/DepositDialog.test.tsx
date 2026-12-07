@@ -2,7 +2,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDeposit } from '#/features/wallet/api';
+import { createDeposit, listPaymentMethods } from '#/features/wallet/api';
+import type { Deposit, PaymentMethod } from '#/features/wallet/api';
 import { PENDING_DEPOSIT_KEY } from '#/features/wallet/hooks';
 import { ApiError, NetworkError } from '#/lib/api-client';
 import { DepositDialog } from './DepositDialog';
@@ -17,22 +18,58 @@ vi.mock('#/features/wallet/api', () => ({
   listTransactions: vi.fn(),
   listWithdrawals: vi.fn(),
   cancelWithdrawal: vi.fn(),
+  listPaymentMethods: vi.fn(),
 }));
 
 const CHECKOUT_URL = 'https://checkout.stripe.com/c/pay/cs_test_1';
 
-function openAndEnter(amount: string) {
+function openAndEnter(amount: string, submit = 'Continue to payment') {
   fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
   fireEvent.change(screen.getByLabelText('Amount (credits)'), {
     target: { value: amount },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+  fireEvent.click(screen.getByRole('button', { name: submit }));
+}
+
+function savedCard(overrides: Partial<PaymentMethod> = {}): PaymentMethod {
+  return {
+    id: 'pm_visa',
+    brand: 'visa',
+    last4: '4242',
+    expMonth: 9,
+    expYear: 2027,
+    isDefault: true,
+    ...overrides,
+  };
+}
+
+function pendingDeposit(overrides: Partial<Deposit> = {}): Deposit {
+  return {
+    depositId: 'd-1',
+    status: 'pending',
+    amount: 100_000,
+    chargeCurrency: 'lkr',
+    chargeAmount: 100_000,
+    createdAt: '2026-11-29T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+async function choosePayWith(name: string | RegExp) {
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Pay with' }));
+  const option = await screen.findByRole('option', { name });
+  fireEvent.pointerDown(option);
+  fireEvent.mouseDown(option);
+  fireEvent.pointerUp(option);
+  fireEvent.mouseUp(option);
+  fireEvent.click(option);
 }
 
 describe('DepositDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    vi.mocked(listPaymentMethods).mockResolvedValue({ paymentMethods: [] });
   });
 
   it('creates the deposit and sends the user to Stripe Checkout', async () => {
@@ -127,5 +164,142 @@ describe('DepositDialog', () => {
     const calls = vi.mocked(createDeposit).mock.calls;
     expect(calls[1]?.[0]).toBe(200_000);
     expect(calls[1]?.[1]).not.toBe(calls[0]?.[1]);
+  });
+  describe('with a saved card', () => {
+    const MASTERCARD = savedCard({
+      id: 'pm_mc',
+      brand: 'mastercard',
+      last4: '4444',
+      isDefault: false,
+    });
+
+    beforeEach(() => {
+      vi.mocked(listPaymentMethods).mockResolvedValue({
+        paymentMethods: [MASTERCARD, savedCard()],
+      });
+    });
+
+    async function openWithCards() {
+      fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
+      await screen.findByRole('combobox', { name: 'Pay with' });
+    }
+
+    it('charges the default card in one click, then follows the payment on the wallet page', async () => {
+      vi.mocked(createDeposit).mockResolvedValue(pendingDeposit());
+      const redirect = vi.fn();
+
+      renderWithQuery(<DepositDialog redirect={redirect} />);
+      await openWithCards();
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+
+      await waitFor(() =>
+        expect(redirect).toHaveBeenCalledWith('/wallet?deposit=success'),
+      );
+      const [amount, key, card] = vi.mocked(createDeposit).mock.calls[0] ?? [];
+      expect(amount).toBe(100_000);
+      expect(key).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+      expect(card).toBe('pm_visa');
+      expect(sessionStorage.getItem(PENDING_DEPOSIT_KEY)).toBe('d-1');
+    });
+
+    it("sends the user to the bank's page when it asks for 3-D Secure", async () => {
+      const bankPage = 'https://hooks.stripe.com/3d_secure_2/authenticate/pi_1';
+      vi.mocked(createDeposit).mockResolvedValue(
+        pendingDeposit({ checkoutUrl: bankPage }),
+      );
+      const redirect = vi.fn();
+
+      renderWithQuery(<DepositDialog redirect={redirect} />);
+      await openWithCards();
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+
+      await waitFor(() => expect(redirect).toHaveBeenCalledWith(bankPage));
+      expect(sessionStorage.getItem(PENDING_DEPOSIT_KEY)).toBe('d-1');
+    });
+
+    it('charges another saved card the user picks', async () => {
+      vi.mocked(createDeposit).mockResolvedValue(pendingDeposit());
+
+      renderWithQuery(<DepositDialog redirect={vi.fn()} />);
+      await openWithCards();
+      await choosePayWith(/4444/);
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+
+      await waitFor(() =>
+        expect(vi.mocked(createDeposit).mock.calls[0]?.[2]).toBe('pm_mc'),
+      );
+    });
+
+    it('can still pay with a new card on Stripe Checkout', async () => {
+      vi.mocked(createDeposit).mockResolvedValue(
+        pendingDeposit({ checkoutUrl: CHECKOUT_URL }),
+      );
+      const redirect = vi.fn();
+
+      renderWithQuery(<DepositDialog redirect={redirect} />);
+      await openWithCards();
+      await choosePayWith('A new card on Stripe');
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Continue to payment' }),
+      );
+
+      await waitFor(() => expect(redirect).toHaveBeenCalledWith(CHECKOUT_URL));
+      expect(vi.mocked(createDeposit).mock.calls[0]?.[2]).toBeUndefined();
+    });
+
+    it("shows the bank's reason when the card is declined", async () => {
+      vi.mocked(createDeposit).mockRejectedValue(
+        new ApiError(
+          400,
+          'VALIDATION_ERROR',
+          'payment declined: Your card was declined.',
+          undefined,
+          [],
+          undefined,
+        ),
+      );
+      const redirect = vi.fn();
+
+      renderWithQuery(<DepositDialog redirect={redirect} />);
+      await openWithCards();
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+
+      expect(await screen.findByText(/Your card was declined/)).toBeTruthy();
+      expect(redirect).not.toHaveBeenCalled();
+    });
+
+    it('uses a new key when the card changes after a failed attempt', async () => {
+      vi.mocked(createDeposit).mockRejectedValue(new NetworkError());
+
+      renderWithQuery(<DepositDialog redirect={vi.fn()} />);
+      await openWithCards();
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+      await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(1));
+
+      await choosePayWith(/4444/);
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+      await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(2));
+
+      const calls = vi.mocked(createDeposit).mock.calls;
+      expect(calls[1]?.[1]).not.toBe(calls[0]?.[1]);
+    });
   });
 });
