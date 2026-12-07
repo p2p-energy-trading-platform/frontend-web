@@ -1,8 +1,5 @@
 import { CURRENCY_CODE, formatAed } from '#/data/currency';
-import type {
-  PaymentCard,
-  WalletTransaction,
-} from '#/components/wallet/payment-types';
+import type { WalletTransaction } from '#/components/wallet/payment-types';
 
 export const walletBalance = {
   available: formatAed(284.5),
@@ -11,25 +8,6 @@ export const walletBalance = {
   reserved: formatAed(2.13),
   lifetimeIn: formatAed(1284.5),
 };
-
-export const paymentCards: Array<PaymentCard> = [
-  {
-    id: 'c1',
-    last4: '4821',
-    brand: 'visa',
-    expiry: '09/27',
-    verified: true,
-    isDefault: true,
-  },
-  {
-    id: 'c2',
-    last4: '3802',
-    brand: 'mastercard',
-    expiry: '04/26',
-    verified: true,
-    isDefault: false,
-  },
-];
 
 export const walletTransactions: Array<WalletTransaction> = [
   {

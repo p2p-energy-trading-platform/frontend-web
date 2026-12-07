@@ -9,12 +9,16 @@ import { useEffect, useState } from 'react';
 
 import {
   cancelWithdrawal,
+  createCardSetupSession,
   createDeposit,
   getDeposit,
   getWallet,
+  listPaymentMethods,
   listTransactions,
   listWithdrawals,
+  removePaymentMethod,
   requestWithdrawal,
+  setDefaultPaymentMethod,
 } from './api';
 import type { Deposit, TransactionType, WithdrawalDestination } from './api';
 
@@ -78,10 +82,13 @@ export function useCreateDeposit() {
     mutationFn: ({
       amount,
       idempotencyKey,
+      paymentMethodId,
     }: {
       amount: number;
       idempotencyKey: string;
-    }) => createDeposit(amount, idempotencyKey),
+      /** A saved card to charge at once, instead of opening Stripe Checkout. */
+      paymentMethodId?: string;
+    }) => createDeposit(amount, idempotencyKey, paymentMethodId),
   });
 }
 
@@ -163,5 +170,43 @@ export function useCancelWithdrawal() {
   return useMutation({
     mutationFn: (withdrawalId: string) => cancelWithdrawal(withdrawalId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+  });
+}
+
+export const paymentMethodsQueryOptions = queryOptions({
+  queryKey: [...WALLET_KEY, 'payment-methods'] as const,
+  queryFn: listPaymentMethods,
+  select: (data) => data.paymentMethods,
+});
+
+export function usePaymentMethods() {
+  return useQuery(paymentMethodsQueryOptions);
+}
+
+export function useCreateCardSetupSession() {
+  return useMutation({ mutationFn: createCardSetupSession });
+}
+
+export function useRemovePaymentMethod() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (paymentMethodId: string) =>
+      removePaymentMethod(paymentMethodId),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: paymentMethodsQueryOptions.queryKey,
+      }),
+  });
+}
+
+export function useSetDefaultPaymentMethod() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (paymentMethodId: string) =>
+      setDefaultPaymentMethod(paymentMethodId),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: paymentMethodsQueryOptions.queryKey,
+      }),
   });
 }

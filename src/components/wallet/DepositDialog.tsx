@@ -20,8 +20,17 @@ import {
 } from '#/components/ui/field';
 import { Input } from '#/components/ui/input';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#/components/ui/select';
+import type { PaymentMethod } from '#/features/wallet/api';
+import {
   rememberPendingDeposit,
   useCreateDeposit,
+  usePaymentMethods,
 } from '#/features/wallet/hooks';
 import { useIdempotencyKey } from '#/features/wallet/idempotency';
 import {
@@ -32,6 +41,19 @@ import {
 import { depositSchema } from '#/features/wallet/schemas';
 import type { DepositValues } from '#/features/wallet/schemas';
 import { formatFieldError } from '#/lib/form-errors';
+import { CardLogo } from './CardLogo';
+
+// The "Pay with" choice that opens Stripe Checkout instead of charging a saved card.
+const NEW_CARD = 'new-card';
+
+function cardLabel(card: PaymentMethod) {
+  return (
+    <span className="flex items-center gap-2">
+      <CardLogo brand={card.brand} />
+      •••• {card.last4}
+    </span>
+  );
+}
 
 export function DepositDialog({
   redirect = (url: string) => window.location.assign(url),
@@ -42,6 +64,16 @@ export function DepositDialog({
   const [open, setOpen] = useState(false);
   const idempotency = useIdempotencyKey();
   const createDeposit = useCreateDeposit();
+
+  // Saved cards are charged in one click; the default card is chosen first.
+  const cards = usePaymentMethods().data ?? [];
+  const [choice, setChoice] = useState<string | undefined>();
+  const payWith =
+    choice !== undefined &&
+    (choice === NEW_CARD || cards.some((c) => c.id === choice))
+      ? choice
+      : ((cards.find((c) => c.isDefault) ?? cards.at(0))?.id ?? NEW_CARD);
+  const savedCard = payWith === NEW_CARD ? undefined : payWith;
 
   const form = useForm({
     defaultValues: { amount: '' } satisfies DepositValues,
@@ -55,15 +87,24 @@ export function DepositDialog({
       try {
         deposit = await createDeposit.mutateAsync({
           amount,
-          idempotencyKey: idempotency.keyFor(amount),
+          idempotencyKey: idempotency.keyFor({
+            amount,
+            paymentMethodId: savedCard,
+          }),
+          paymentMethodId: savedCard,
         });
       } catch {
         return;
       }
-      if (!deposit.checkoutUrl) return;
 
       rememberPendingDeposit(deposit.depositId);
-      redirect(deposit.checkoutUrl);
+      if (deposit.checkoutUrl) {
+        // Stripe Checkout, or the bank's 3-D Secure page for a saved card.
+        redirect(deposit.checkoutUrl);
+      } else if (savedCard !== undefined) {
+        // Charged already: the wallet page shows "Checking your payment…" until Stripe confirms it.
+        redirect('/wallet?deposit=success');
+      }
     },
   });
 
@@ -76,6 +117,7 @@ export function DepositDialog({
           form.reset();
           createDeposit.reset();
           idempotency.reset();
+          setChoice(undefined);
         }
       }}
     >
@@ -88,8 +130,9 @@ export function DepositDialog({
         <DialogHeader>
           <DialogTitle>Add credits</DialogTitle>
           <DialogDescription>
-            You'll pay on Stripe's secure page and come back here when it's
-            done. Stripe shows the exact amount and currency before you pay.
+            {savedCard === undefined
+              ? "You'll pay on Stripe's secure page and come back here when it's done. Stripe shows the exact amount and currency before you pay."
+              : 'Your saved card is charged straight away. Your bank may ask you to confirm the payment.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -130,6 +173,41 @@ export function DepositDialog({
               )}
             </form.Field>
 
+            {cards.length > 0 ? (
+              <Field>
+                <FieldLabel id="deposit-pay-with-label">Pay with</FieldLabel>
+                <Select
+                  value={payWith}
+                  onValueChange={(value) => {
+                    createDeposit.reset();
+                    setChoice(value ?? undefined);
+                  }}
+                >
+                  <SelectTrigger
+                    className="w-full"
+                    aria-labelledby="deposit-pay-with-label"
+                  >
+                    <SelectValue>
+                      {(value: string) => {
+                        const card = cards.find((c) => c.id === value);
+                        return card ? cardLabel(card) : 'A new card on Stripe';
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    {cards.map((card) => (
+                      <SelectItem key={card.id} value={card.id}>
+                        {cardLabel(card)}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value={NEW_CARD}>
+                      A new card on Stripe
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
+
             {createDeposit.error ? (
               <FieldError>{createDeposit.error.message}</FieldError>
             ) : null}
@@ -141,9 +219,13 @@ export function DepositDialog({
                   size="lg"
                   disabled={isSubmitting || createDeposit.isPending}
                 >
-                  {isSubmitting || createDeposit.isPending
-                    ? 'Opening Stripe…'
-                    : 'Continue to payment'}
+                  {savedCard === undefined
+                    ? isSubmitting || createDeposit.isPending
+                      ? 'Opening Stripe…'
+                      : 'Continue to payment'
+                    : isSubmitting || createDeposit.isPending
+                      ? 'Paying…'
+                      : 'Pay now'}
                 </Button>
               )}
             </form.Subscribe>
