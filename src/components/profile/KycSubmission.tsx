@@ -126,7 +126,7 @@ export default function KycSubmission() {
           <KycSubmissionDetails submission={query.data} />
         ) : isSubmitting ? (
           <KycStep
-            allowSkip={false}
+            onCancel={() => setIsSubmitting(false)}
             onComplete={async (_status: KycStatus) => {
               const refreshed = await query.refetch();
               if (refreshed.data) setIsSubmitting(false);

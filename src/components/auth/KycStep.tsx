@@ -1,6 +1,6 @@
 import { revalidateLogic, useForm } from '@tanstack/react-form';
 import { useState } from 'react';
-import { Check, FileCheck2, ScanText } from 'lucide-react';
+import { FileCheck2, ScanText } from 'lucide-react';
 
 import { Button } from '#/components/ui/button';
 import {
@@ -10,6 +10,7 @@ import {
   FieldLabel,
 } from '#/components/ui/field';
 import { FileDropzone } from '#/components/ui/file-input';
+import { RegistrationActions } from './RegistrationActions';
 import { Input } from '#/components/ui/input';
 import { toast } from '#/components/ui/toast';
 import {
@@ -34,7 +35,7 @@ import type { KycStatus } from './types';
 
 interface KycStepProps {
   onComplete: (status: KycStatus) => Promise<void> | void;
-  allowSkip?: boolean;
+  onCancel?: () => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -43,7 +44,7 @@ function formatFileSize(bytes: number): string {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function KycStep({ onComplete, allowSkip = true }: KycStepProps) {
+export function KycStep({ onComplete, onCancel }: KycStepProps) {
   const kycMutation = useSubmitKyc();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [preparedDocument, setPreparedDocument] = useState<{
@@ -150,22 +151,24 @@ export function KycStep({ onComplete, allowSkip = true }: KycStepProps) {
 
   return (
     <>
-      <h1 className="font-heading text-heading-1 font-bold leading-8">
-        Identity Verification
-      </h1>
+      {!onCancel && (
+        <>
+          <h1 className="font-heading text-heading-1 font-bold leading-8">
+            Identity Verification
+          </h1>
 
-      <p className="mt-1 flex gap-1 text-sm leading-5 text-text-tertiary">
-        {allowSkip
-          ? 'Verify your identity (Optional)'
-          : 'Submit your identity details for verification'}
-      </p>
+          <p className="mt-1 flex gap-1 text-sm leading-5 text-text-tertiary">
+            Verify your identity (Optional)
+          </p>
+        </>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void form.handleSubmit();
         }}
         noValidate
-        className="my-6"
+        className={onCancel ? undefined : 'my-6'}
       >
         <FieldGroup>
           <form.Field name="fullName">
@@ -176,7 +179,7 @@ export function KycStep({ onComplete, allowSkip = true }: KycStepProps) {
                   id={field.name}
                   autoComplete="name"
                   placeholder="Name as shown on your ID"
-                  className="h-12 rounded-2xl px-4"
+                  className={onCancel ? undefined : 'h-12 rounded-2xl px-4'}
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(event) => {
@@ -207,7 +210,7 @@ export function KycStep({ onComplete, allowSkip = true }: KycStepProps) {
                   id={field.name}
                   autoComplete="off"
                   placeholder="Enter your NIC number"
-                  className="h-12 rounded-2xl px-4"
+                  className={onCancel ? undefined : 'h-12 rounded-2xl px-4'}
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(event) => {
@@ -237,7 +240,7 @@ export function KycStep({ onComplete, allowSkip = true }: KycStepProps) {
                   type="date"
                   autoComplete="bday"
                   max={new Date().toISOString().slice(0, 10)}
-                  className="h-12 rounded-2xl px-4"
+                  className={onCancel ? undefined : 'h-12 rounded-2xl px-4'}
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(event) => {
@@ -295,7 +298,11 @@ export function KycStep({ onComplete, allowSkip = true }: KycStepProps) {
                   <Button
                     type="button"
                     variant="outline"
-                    className="mt-3 h-10 w-full rounded-xl"
+                    className={
+                      onCancel
+                        ? 'mt-2 w-auto! self-start'
+                        : 'mt-3 h-10 w-full rounded-xl'
+                    }
                     disabled={!selectedFile || isExtracting}
                     onClick={() => void handleExtractDetails()}
                   >
@@ -335,28 +342,13 @@ export function KycStep({ onComplete, allowSkip = true }: KycStepProps) {
           ) : null}
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(isSubmitting) => (
-              <Field orientation={'horizontal'} className="justify-between">
-                {allowSkip ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-12 flex-1 rounded-xl"
-                    disabled={isSubmitting}
-                    onClick={() => void onComplete('not-submitted')}
-                  >
-                    Skip for Now
-                  </Button>
-                ) : null}
-
-                <Button
-                  type="submit"
-                  className="h-12 flex-1 rounded-xl"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? 'Submitting...' : 'Submit KYC'}
-                  <Check className="size-4" />
-                </Button>
-              </Field>
+              <RegistrationActions
+                onCancel={onCancel}
+                onSkip={() => void onComplete('not-submitted')}
+                pending={isSubmitting}
+              >
+                {isSubmitting ? 'Submitting...' : 'Submit KYC'}
+              </RegistrationActions>
             )}
           </form.Subscribe>
         </FieldGroup>

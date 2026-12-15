@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Loader, RadioTower, RefreshCw } from 'lucide-react';
 
+import { MeterRequestError } from '#/components/auth/MeterRequestError';
 import { SmartMeterStep } from '#/components/auth/SmartMeterStep';
 import { Alert, AlertDescription } from '#/components/ui/alert';
 import { Badge } from '#/components/ui/badge';
@@ -14,7 +16,10 @@ import {
 } from '#/components/ui/card';
 import { useAuthUser } from '#/features/auth/hooks';
 import { useSelectedHouse } from '#/features/iot/hooks';
-import { useReverifyRegistration } from '#/features/registration/hooks';
+import {
+  myRegistrationOptions,
+  useReverifyRegistration,
+} from '#/features/registration/hooks';
 import {
   readMeterRegistration,
   saveMeterRegistration,
@@ -34,62 +39,54 @@ function registrationLabel(status: string) {
   }
 }
 
-function canReverify(status: string) {
-  return status.trim().toUpperCase() !== 'APPROVED';
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : 'Unable to save the registration details. Please try again.';
-}
-
 export default function SmartMeterRegistration() {
   const { data: user } = useAuthUser();
   const selected = useSelectedHouse();
   const reverifyMutation = useReverifyRegistration();
-  const [registration, setRegistration] =
-    useState<MeterRegistrationRecord | null>(null);
-  const [storageError, setStorageError] = useState('');
+  const client = useQueryClient();
+  const userId = user?.userId;
+  const options = myRegistrationOptions(userId);
+  const shouldLoad = Boolean(userId) && !selected.house && !selected.isLoading;
+  const query = useQuery({
+    ...options,
+    enabled: shouldLoad,
+  });
+  const [storageError, setStorageError] = useState<string>();
   const [isEditing, setIsEditing] = useState(false);
+  const registration = query.data;
+  const lastKnown =
+    query.isError && userId
+      ? (registration ?? readMeterRegistration(userId))
+      : null;
+  const status = registration?.status.trim().toUpperCase();
+  const canRetry = status === 'REJECTED' || status === 'EXPIRED';
 
-  useEffect(() => {
-    if (!user?.userId) return;
-    setRegistration(null);
-    try {
-      setRegistration(readMeterRegistration(user.userId));
-      setStorageError('');
-    } catch (error) {
-      setStorageError(errorMessage(error));
-    }
-  }, [user?.userId]);
+  async function rememberRegistration(next: MeterRegistrationRecord) {
+    setStorageError(saveMeterRegistration(userId, next));
+    await client.cancelQueries({ queryKey: options.queryKey });
+    client.setQueryData(options.queryKey, next);
+  }
 
-  function rememberRegistration(next: MeterRegistrationRecord) {
-    setRegistration(next);
-    if (!user?.userId) {
-      setStorageError(
-        'The signed-in user could not be identified. Reverification may not be available after you leave this page.',
-      );
-      return;
-    }
-    try {
-      saveMeterRegistration(user.userId, next);
-      setStorageError('');
-    } catch (error) {
-      setStorageError(
-        `${errorMessage(error)} Reverification may not be available after you leave this page.`,
-      );
-    }
+  async function refreshStatus() {
+    reverifyMutation.reset();
+    await Promise.all([query.refetch(), selected.refetch()]);
   }
 
   async function handleReverify() {
-    if (!registration) return;
+    if (
+      !registration ||
+      !canRetry ||
+      query.isFetching ||
+      reverifyMutation.isPending
+    ) {
+      return;
+    }
     try {
       const response = await reverifyMutation.mutateAsync({
         registration_id: registration.registrationId,
         meter_id: registration.meterId,
       });
-      rememberRegistration({
+      await rememberRegistration({
         registrationId: response.registration_id,
         meterId: response.meter_id,
         status: response.status,
@@ -107,11 +104,13 @@ export default function SmartMeterRegistration() {
           Smart meter registration
         </CardTitle>
         <CardDescription>
-          Connect your utility meter or check a pending DEWA approval request.
+          {isEditing && !registration
+            ? 'Enter your meter ID to request access through DEWA.'
+            : 'Connect your utility meter or check a pending DEWA approval request.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {selected.isLoading ? (
+        {selected.isLoading || (shouldLoad && query.isPending) ? (
           <p className="flex items-center gap-2 text-sm text-text-tertiary">
             <Loader className="size-4 animate-spin" />
             Checking your smart meter...
@@ -123,25 +122,37 @@ export default function SmartMeterRegistration() {
               Meter {selected.house.meterId} is connected to your account.
             </p>
           </div>
-        ) : isEditing ? (
-          <div>
-            <SmartMeterStep
-              allowSkip={false}
-              onComplete={async (_status, created) => {
-                if (!created) return;
-                rememberRegistration(created);
-                setIsEditing(false);
-              }}
-            />
-            <Button
-              className="mt-2"
-              type="button"
-              variant="ghost"
-              onClick={() => setIsEditing(false)}
-            >
-              Cancel
-            </Button>
-          </div>
+        ) : query.isError || selected.error || !userId ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              Could not confirm your current meter status.
+              {lastKnown && (
+                <p>
+                  Last known status for {lastKnown.meterId}:{' '}
+                  {registrationLabel(lastKnown.status)}
+                </p>
+              )}
+              {userId && (
+                <Button
+                  type="button"
+                  variant="link"
+                  disabled={query.isFetching}
+                  onClick={() => void refreshStatus()}
+                >
+                  Try again
+                </Button>
+              )}
+            </AlertDescription>
+          </Alert>
+        ) : isEditing && !registration ? (
+          <SmartMeterStep
+            onCancel={() => setIsEditing(false)}
+            onComplete={async (_status, created) => {
+              if (!created) return;
+              await rememberRegistration(created);
+              setIsEditing(false);
+            }}
+          />
         ) : registration ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
@@ -152,60 +163,52 @@ export default function SmartMeterRegistration() {
                 Registration status: {registrationLabel(registration.status)}
               </p>
             </div>
-            {canReverify(registration.status) ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleReverify()}
-                disabled={reverifyMutation.isPending}
-              >
-                {reverifyMutation.isPending ? (
-                  <Loader className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-4" />
-                )}
-                Recheck DEWA status
-              </Button>
-            ) : (
+            {status === 'APPROVED' ? (
               <Badge>Approved</Badge>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void refreshStatus()}
+                  disabled={query.isFetching || reverifyMutation.isPending}
+                >
+                  <RefreshCw className="size-4" />
+                  Check DEWA status
+                </Button>
+                {canRetry && (
+                  <Button
+                    type="button"
+                    onClick={() => void handleReverify()}
+                    disabled={query.isFetching || reverifyMutation.isPending}
+                  >
+                    Retry verification
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <p className="flex-1 text-sm text-text-secondary">
-              You skipped meter setup during registration. You can connect it
-              now from your profile.
+              No meter registration was found. You can connect a meter here.
             </p>
             <Button
               type="button"
               onClick={() => setIsEditing(true)}
-              disabled={Boolean(selected.error)}
+              disabled={query.isFetching}
             >
               Register a smart meter
             </Button>
           </div>
         )}
 
-        {selected.error ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              Your linked meter status could not be loaded. Please try again
-              before registering another meter.
-            </AlertDescription>
-          </Alert>
-        ) : null}
         {storageError ? (
           <Alert variant="destructive">
             <AlertDescription>{storageError}</AlertDescription>
           </Alert>
         ) : null}
-        {reverifyMutation.error ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {errorMessage(reverifyMutation.error)}
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        <MeterRequestError error={reverifyMutation.error} />
       </CardContent>
     </Card>
   );
