@@ -66,9 +66,6 @@ describe('useSubmitKyc', () => {
 
     submitKycMock.mockResolvedValue({
       id: 'kyc-1',
-      fullName: 'Jane Doe',
-      dateOfBirth: '1998-04-12',
-      nicNumber: '987654321V',
       state: 'PENDING',
       createdAt: '2026-10-22T00:00:00.000Z',
       updatedAt: '2026-10-22T00:00:00.000Z',
