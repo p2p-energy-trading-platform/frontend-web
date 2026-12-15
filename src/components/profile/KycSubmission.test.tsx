@@ -8,13 +8,10 @@ const { useKycSubmission } = vi.hoisted(() => ({
   useKycSubmission: vi.fn(),
 }));
 
-vi.mock('#/features/kyc/hooks', () => ({ useKycSubmission }));
-vi.mock('#/components/auth/KycStep', () => ({
-  KycStep: ({ allowSkip }: { allowSkip: boolean }) => (
-    <div data-testid="kyc-step" data-allow-skip={allowSkip} />
-  ),
+vi.mock('#/features/kyc/hooks', () => ({
+  useKycSubmission,
+  useSubmitKyc: () => ({ error: null }),
 }));
-
 describe('KycSubmission', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -56,8 +53,9 @@ describe('KycSubmission', () => {
     render(<KycSubmission />);
     fireEvent.click(screen.getByRole('button', { name: /submit kyc/i }));
 
-    expect(screen.getByTestId('kyc-step').getAttribute('data-allow-skip')).toBe(
-      'false',
-    );
+    expect(screen.queryByText('Skip for Now')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Submit KYC' })).toBeTruthy();
   });
 });
