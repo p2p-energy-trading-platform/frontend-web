@@ -22,12 +22,18 @@ export interface KycSubmitRequest {
   documentPath: string;
 }
 
-export interface KycSubmission {
+export interface KycSubmitResponse {
   id: string;
   state: KycState;
   rejectionReason?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface KycSubmission extends KycSubmitResponse {
+  fullName: string;
+  dateOfBirth: string;
+  nicNumber: string;
 }
 
 /** Thrown when the browser cannot upload the document to storage. */
@@ -76,8 +82,12 @@ export function extractKycNicOcr(objectKey: string) {
 }
 
 export function submitKyc(request: KycSubmitRequest) {
-  return apiRequest<KycSubmission>('/api/v1/kyc', {
+  return apiRequest<KycSubmitResponse>('/api/v1/kyc', {
     method: 'POST',
     body: JSON.stringify(request),
   });
+}
+
+export function getKycSubmission() {
+  return apiRequest<KycSubmission | null>('/api/v1/kyc');
 }

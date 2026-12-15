@@ -64,8 +64,21 @@ describe('SmartMeterStep', () => {
 
     await waitFor(() => {
       expect(mutateAsync).toHaveBeenCalledWith({ meter_id: 'MTR-7829-XY' });
-      expect(onComplete).toHaveBeenCalledWith('pending');
+      expect(onComplete).toHaveBeenCalledWith('pending', {
+        registrationId: 'registration-123',
+        meterId: 'MTR-7829-XY',
+        status: 'pending',
+      });
     });
+  });
+
+  it('can require a meter claim instead of allowing the user to skip', () => {
+    render(<SmartMeterStep onComplete={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: /skip for now/i })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /send request/i }),
+    ).not.toBeNull();
   });
 
   it('shows a claim error and keeps the user on the step', async () => {
@@ -84,6 +97,58 @@ describe('SmartMeterStep', () => {
       'Meter not found',
     );
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('links gateway meter_id validation to the input and clears it on edit', async () => {
+    mutateAsync.mockRejectedValueOnce(
+      new ApiError(
+        400,
+        'BAD_REQUEST',
+        'Invalid request',
+        undefined,
+        [{ location: 'body', path: '/meter_id', message: 'Unknown meter ID' }],
+        undefined,
+      ),
+    );
+    render(<SmartMeterStep onComplete={vi.fn()} />);
+    const input = screen.getByLabelText('Smart Meter ID');
+    fireEvent.change(input, { target: { value: 'unknown' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /send connection request/i }),
+    );
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Unknown meter ID');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe(alert.id);
+    expect(screen.queryByText('Invalid request')).toBeNull();
+    fireEvent.change(input, { target: { value: 'MTR-7829-XY' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(input.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('reports the request ID without showing internal server details', async () => {
+    mutateAsync.mockRejectedValueOnce(
+      new ApiError(
+        500,
+        'INTERNAL',
+        'Internal details',
+        'req-500',
+        [],
+        undefined,
+      ),
+    );
+    render(<SmartMeterStep onComplete={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Smart Meter ID'), {
+      target: { value: 'MTR-7829-XY' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /send connection request/i }),
+    );
+    expect(await screen.findByText('Request ID: req-500')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Please try again later',
+    );
+    expect(screen.queryByText('Internal details')).toBeNull();
   });
 
   it('explains when the account already has a smart meter', async () => {

@@ -13,6 +13,8 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useAuthUser } from '#/features/auth/hooks';
 import { getInitialKycStatus } from '#/features/auth/api';
 import { EmptyState } from '../ui/empty-state';
+import { saveMeterRegistration } from '#/features/registration/storage';
+import type { MeterRegistrationRecord } from '#/features/registration/storage';
 import { Loader } from 'lucide-react';
 
 const PENDING_VERIFICATION_EMAIL_KEY = 'gridx.pendingVerificationEmail';
@@ -47,6 +49,9 @@ export default function SignupView() {
   );
   const [kycStatus, setKycStatus] = useState<KycStatus>('not-submitted');
   const [meterStatus, setMeterStatus] = useState<SmartMeterStatus>('skipped');
+
+  const [meterRegistrationWarning, setMeterRegistrationWarning] =
+    useState<string>();
 
   const currentStep = getCurrentStep(view);
   const email = authUser?.email ?? registeredEmail;
@@ -85,7 +90,15 @@ export default function SignupView() {
     void goToStep('smart-meter');
   }
 
-  async function handleSmartMeterComplete(status: SmartMeterStatus) {
+  async function handleSmartMeterComplete(
+    status: SmartMeterStatus,
+    meterRegistration?: MeterRegistrationRecord,
+  ) {
+    setMeterRegistrationWarning(
+      meterRegistration
+        ? saveMeterRegistration(authUser?.userId, meterRegistration)
+        : undefined,
+    );
     await registration.completeSmartMeter();
     setMeterStatus(status);
     await goToStep('complete');
@@ -144,6 +157,7 @@ export default function SignupView() {
 
             {view === 'complete' ? (
               <RegistrationComplete
+                meterRegistrationWarning={meterRegistrationWarning}
                 kycStatus={displayedKycStatus}
                 meterStatus={meterStatus}
               />

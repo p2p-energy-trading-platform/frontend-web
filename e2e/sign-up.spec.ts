@@ -139,13 +139,19 @@ test.describe('sign up', () => {
       },
     });
 
-    api.on('POST', '/api/v1/kyc', {
-      status: 201,
+    const submission = {
+      id: '00000000-0000-4000-8000-000000000003',
+      state: 'PENDING',
+      createdAt: '2026-11-10T10:00:00.000Z',
+      updatedAt: '2026-11-10T10:00:00.000Z',
+    };
+    api.on('POST', '/api/v1/kyc', { status: 201, body: submission });
+    api.on('GET', '/api/v1/kyc', {
       body: {
-        id: '00000000-0000-4000-8000-000000000003',
-        state: 'PENDING',
-        createdAt: '2026-11-10T10:00:00.000Z',
-        updatedAt: '2026-11-10T10:00:00.000Z',
+        ...submission,
+        fullName: 'New User',
+        nicNumber: '200012345678',
+        dateOfBirth: '2000-05-15',
       },
     });
 
@@ -247,8 +253,30 @@ test.describe('sign up', () => {
         .getByText('Pending', { exact: true }),
     ).toBeVisible();
 
+    const key =
+      'gridx.smartMeterRegistration.00000000-0000-4000-8000-000000000002';
+    const saved = await page.evaluate((key) => localStorage.getItem(key), key);
+    expect(JSON.parse(saved ?? 'null')).toEqual({
+      registrationId: '00000000-0000-4000-8000-000000000004',
+      meterId: 'MTR-7829-XY',
+      status: 'PENDING',
+    });
+
+    api.on('GET', '/api/v1/iot/houses', { body: { houses: [] } });
+    api.on('GET', '/api/v1/registration/me', {
+      body: {
+        has_meter: true,
+        registration_id: '00000000-0000-4000-8000-000000000004',
+        meter_id: 'MTR-7829-XY',
+        approval_status: 'DEWA_APPROVAL_PENDING',
+      },
+    });
+    await page.getByRole('link', { name: 'View Profile' }).click();
+    await expect(page.getByText('200012345678', { exact: true })).toBeVisible();
+    await expect(page.getByText('Meter MTR-7829-XY')).toBeVisible();
+    await expect(page.getByText(/Awaiting DEWA approval/i)).toBeVisible();
     await expect(
-      page.getByRole('link', { name: 'View Profile' }),
-    ).toBeVisible();
+      page.getByRole('button', { name: 'Retry verification' }),
+    ).toHaveCount(0);
   });
 });
