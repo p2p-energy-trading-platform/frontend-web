@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import type { SmartMeterStep } from './SmartMeterStep';
 import SignupView from './SignupView';
 
 const { useSearch, navigate } = vi.hoisted(() => ({
@@ -13,7 +15,10 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 vi.mock('#/features/auth/hooks', () => ({
-  useAuthUser: () => ({ data: undefined, isLoading: false }),
+  useAuthUser: () => ({
+    data: { userId: 'user-1', status: 'ACTIVE' },
+    isLoading: false,
+  }),
 }));
 
 vi.mock('#/hooks/useAuth', () => ({
@@ -37,7 +42,22 @@ vi.mock('#/components/auth/KycStep', () => ({
 }));
 
 vi.mock('#/components/auth/SmartMeterStep', () => ({
-  SmartMeterStep: () => <div>Smart meter form</div>,
+  SmartMeterStep: ({ onComplete }: ComponentProps<typeof SmartMeterStep>) => (
+    <>
+      <button
+        onClick={() =>
+          void onComplete('pending', {
+            registrationId: 'reg-1',
+            meterId: 'meter-1',
+            status: 'PENDING',
+          })
+        }
+      >
+        Smart meter form
+      </button>
+      <button onClick={() => void onComplete('skipped')}>Skip</button>
+    </>
+  ),
 }));
 
 vi.mock('#/components/auth/RegistrationStepper', () => ({
@@ -49,7 +69,15 @@ vi.mock('./SignupSidebar', () => ({
 }));
 
 vi.mock('./RegistrationComplete', () => ({
-  default: () => <div>Registration complete</div>,
+  default: ({
+    meterRegistrationWarning,
+  }: {
+    meterRegistrationWarning?: string;
+  }) => (
+    <div>
+      Registration complete<span>{meterRegistrationWarning}</span>
+    </div>
+  ),
 }));
 
 describe('SignupView', () => {
@@ -57,6 +85,43 @@ describe('SignupView', () => {
     vi.clearAllMocks();
     sessionStorage.clear();
   });
+
+  it.each(['success', 'storage unavailable', 'skip'])(
+    'completes the meter step with %s',
+    async (scenario) => {
+      useSearch.mockReturnValue({ step: 'smart-meter' });
+      const { rerender } = render(<SignupView />);
+      const save = vi.spyOn(localStorage, 'setItem');
+      if (scenario === 'storage unavailable')
+        save.mockImplementationOnce(() => {
+          throw new Error('blocked');
+        });
+      try {
+        fireEvent.click(
+          screen.getByText(scenario === 'skip' ? 'Skip' : 'Smart meter form'),
+        );
+        await waitFor(() =>
+          expect(navigate).toHaveBeenCalledWith({
+            to: '/sign-up',
+            search: { step: 'complete' },
+          }),
+        );
+        useSearch.mockReturnValue({ step: 'complete' });
+        rerender(<SignupView />);
+        expect(screen.getByText('Registration complete')).toBeTruthy();
+        const saved = localStorage.getItem(
+          'gridx.smartMeterRegistration.user-1',
+        );
+        if (scenario === 'success') expect(saved).toContain('reg-1');
+        else expect(saved).toBeNull();
+        expect(Boolean(screen.queryByText(/could not save a copy/i))).toBe(
+          scenario === 'storage unavailable',
+        );
+      } finally {
+        save.mockRestore();
+      }
+    },
+  );
 
   it('defaults to the account step when no URL step is provided', () => {
     useSearch.mockReturnValue({});
