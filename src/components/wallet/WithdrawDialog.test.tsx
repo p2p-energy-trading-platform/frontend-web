@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { requestWithdrawal } from '#/features/wallet/api';
+import { NetworkError } from '#/lib/api-client';
 import { WithdrawDialog } from './WithdrawDialog';
 import { renderWithQuery, withdrawal } from './wallet-test-utils';
 
@@ -12,8 +13,10 @@ vi.mock('#/features/wallet/api', () => ({
   getDeposit: vi.fn(),
   createDeposit: vi.fn(),
   requestWithdrawal: vi.fn(),
+  listTransactions: vi.fn(),
   listWithdrawals: vi.fn(),
   cancelWithdrawal: vi.fn(),
+  listPaymentMethods: vi.fn(() => Promise.resolve({ paymentMethods: [] })),
 }));
 
 async function chooseBank(bank: string) {
@@ -82,7 +85,7 @@ describe('WithdrawDialog', () => {
     expect(key).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   });
 
-  // Billing does not dedupe withdrawals yet, so a second click must not send a second request.
+  // A double click must not send two requests, even though billing would return the first.
   it('ignores a second confirm while the first request is in flight', async () => {
     let resolve: (value: ReturnType<typeof withdrawal>) => void = () => {};
     vi.mocked(requestWithdrawal).mockReturnValue(
@@ -171,5 +174,46 @@ describe('WithdrawDialog', () => {
     expect(
       screen.getByRole('button', { name: 'Withdraw' }).hasAttribute('disabled'),
     ).toBe(true);
+  });
+
+  it('retries a failed withdrawal with the same key, so billing returns the first one', async () => {
+    vi.mocked(requestWithdrawal).mockRejectedValue(new NetworkError());
+    renderWithQuery(<WithdrawDialog available={100_000} />);
+
+    await fillIn();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Confirm withdrawal' }),
+    );
+    await waitFor(() => expect(requestWithdrawal).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    await waitFor(() => expect(requestWithdrawal).toHaveBeenCalledTimes(2));
+
+    const calls = vi.mocked(requestWithdrawal).mock.calls;
+    expect(calls[1]?.[1]).toBe(calls[0]?.[1]);
+  });
+
+  it('uses a new key when the request changes after a failed attempt', async () => {
+    vi.mocked(requestWithdrawal).mockRejectedValue(new NetworkError());
+    renderWithQuery(<WithdrawDialog available={100_000} />);
+
+    await fillIn();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Confirm withdrawal' }),
+    );
+    await waitFor(() => expect(requestWithdrawal).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+      target: { value: '600' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Review withdrawal' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Confirm withdrawal' }),
+    );
+    await waitFor(() => expect(requestWithdrawal).toHaveBeenCalledTimes(2));
+
+    // Reusing the key for a different request would be refused as a conflict.
+    const calls = vi.mocked(requestWithdrawal).mock.calls;
+    expect(calls[1]?.[0].amount).toBe(60_000);
+    expect(calls[1]?.[1]).not.toBe(calls[0]?.[1]);
   });
 });

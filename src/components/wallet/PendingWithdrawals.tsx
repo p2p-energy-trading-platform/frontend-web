@@ -1,6 +1,7 @@
 import { Badge } from '#/components/ui/badge';
 import { Button } from '#/components/ui/button';
 import { Card, CardContent } from '#/components/ui/card';
+import { toast } from '#/components/ui/toast';
 import type { WithdrawalStatus } from '#/features/wallet/api';
 import { useCancelWithdrawal, useWithdrawals } from '#/features/wallet/hooks';
 import { formatCredits } from '#/features/wallet/money';
@@ -67,7 +68,21 @@ export function PendingWithdrawals() {
                     variant="outline"
                     size="sm"
                     disabled={cancel.isPending}
-                    onClick={() => cancel.mutate(withdrawal.withdrawalId)}
+                    onClick={() =>
+                      cancel.mutate(withdrawal.withdrawalId, {
+                        onSuccess: () =>
+                          toast.add({
+                            type: 'success',
+                            title: 'Withdrawal cancelled.',
+                          }),
+                        onError: (error) =>
+                          toast.add({
+                            type: 'error',
+                            title: "Couldn't cancel the withdrawal",
+                            description: error.message,
+                          }),
+                      })
+                    }
                   >
                     Cancel withdrawal
                   </Button>
@@ -76,12 +91,6 @@ export function PendingWithdrawals() {
             </li>
           ))}
         </ul>
-
-        {cancel.error ? (
-          <p className="text-caption text-destructive">
-            {cancel.error.message}
-          </p>
-        ) : null}
       </CardContent>
     </Card>
   );

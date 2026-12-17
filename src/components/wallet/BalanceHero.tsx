@@ -1,6 +1,8 @@
-import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert';
+import { AlertTriangle } from 'lucide-react';
+
 import { Button } from '#/components/ui/button';
 import { Card, CardContent } from '#/components/ui/card';
+import { EmptyState } from '#/components/ui/empty-state';
 import { Skeleton } from '#/components/ui/skeleton';
 import { useWallet } from '#/features/wallet/hooks';
 import { formatCredits } from '#/features/wallet/money';
@@ -25,19 +27,18 @@ export function BalanceHero() {
 
   if (wallet.isError) {
     return (
-      <Alert variant="destructive">
-        <AlertTitle>Your balance couldn't be loaded</AlertTitle>
-        <AlertDescription className="flex flex-col items-start gap-3">
-          {wallet.error.message}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void wallet.refetch()}
-          >
-            Try again
-          </Button>
-        </AlertDescription>
-      </Alert>
+      <Card className="p-5">
+        <EmptyState
+          icon={AlertTriangle}
+          title="Couldn't load your balance"
+          description="Something went wrong while loading your wallet."
+          action={
+            <Button variant="outline" onClick={() => void wallet.refetch()}>
+              Retry
+            </Button>
+          }
+        />
+      </Card>
     );
   }
 
