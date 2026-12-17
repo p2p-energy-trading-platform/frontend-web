@@ -115,7 +115,7 @@ async function corsHeaders(request: ReturnType<Route['request']>) {
       (await request.headerValue('origin')) ?? APP_ORIGIN,
     'access-control-allow-credentials': 'true',
     'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-    'access-control-allow-headers': 'content-type',
+    'access-control-allow-headers': 'content-type, idempotency-key',
   };
 }
 
