@@ -21,7 +21,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export function categoryLabel(category: string): string {
-  return CATEGORY_LABELS[category] ?? category.replaceAll('_', ' '); 
+  return CATEGORY_LABELS[category] ?? category.replaceAll('_', ' ');
 }
 
 export function categoryFromToken(token: string): string | undefined {
