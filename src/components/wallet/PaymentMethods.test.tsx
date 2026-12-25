@@ -32,7 +32,7 @@ function card(overrides: Partial<PaymentMethod> = {}): PaymentMethod {
     brand: 'visa',
     last4: '4242',
     expMonth: 9,
-    expYear: 2027,
+    expYear: 2099,
     isDefault: true,
     ...overrides,
   };
@@ -44,7 +44,7 @@ const MASTERCARD = card({
   brand: 'mastercard',
   last4: '4444',
   expMonth: 4,
-  expYear: 2030,
+  expYear: 2099,
   isDefault: false,
 });
 
@@ -75,9 +75,33 @@ describe('PaymentMethods', () => {
 
     expect(await screen.findByText('•••• 4242')).toBeTruthy();
     expect(screen.getByText('•••• 4444')).toBeTruthy();
-    expect(screen.getByText('Expires 09/27 · Deposit only')).toBeTruthy();
-    expect(screen.getByText('Expires 04/30 · Deposit only')).toBeTruthy();
+    expect(screen.getByText('Expires 09/99 · Deposit only')).toBeTruthy();
+    expect(screen.getByText('Expires 04/99 · Deposit only')).toBeTruthy();
     expect(screen.getAllByText('Default')).toHaveLength(1);
+  });
+
+  it('marks expired cards and still allows them to be removed', async () => {
+    vi.mocked(listPaymentMethods).mockResolvedValue({
+      paymentMethods: [
+        card({
+          id: 'pm_expired',
+          expMonth: 1,
+          expYear: 2000,
+          isDefault: false,
+        }),
+      ],
+    });
+
+    renderWithQuery(<PaymentMethods redirect={vi.fn()} />);
+
+    expect(await screen.findByText('Expired')).toBeTruthy();
+    await openMenu('4242');
+    expect(
+      await screen.findByRole('menuitem', { name: 'Remove card' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Set as default' }),
+    ).toBeNull();
   });
 
   it('shows a loading state, then an empty state when no card is saved', async () => {

@@ -1,10 +1,20 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDeposit, listPaymentMethods } from '#/features/wallet/api';
 import type { Deposit, PaymentMethod } from '#/features/wallet/api';
-import { PENDING_DEPOSIT_KEY } from '#/features/wallet/hooks';
+import {
+  paymentMethodsQueryOptions,
+  PENDING_DEPOSIT_KEY,
+} from '#/features/wallet/hooks';
 import { ApiError, NetworkError } from '#/lib/api-client';
 import { DepositDialog } from './DepositDialog';
 import { renderWithQuery } from './wallet-test-utils';
@@ -37,7 +47,7 @@ function savedCard(overrides: Partial<PaymentMethod> = {}): PaymentMethod {
     brand: 'visa',
     last4: '4242',
     expMonth: 9,
-    expYear: 2027,
+    expYear: 2099,
     isDefault: true,
     ...overrides,
   };
@@ -203,6 +213,116 @@ describe('DepositDialog', () => {
       expect(key).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
       expect(card).toBe('pm_visa');
       expect(sessionStorage.getItem(PENDING_DEPOSIT_KEY)).toBe('d-1');
+    });
+
+    it('does not offer or submit an expired default card', async () => {
+      vi.mocked(listPaymentMethods).mockResolvedValue({
+        paymentMethods: [savedCard({ expMonth: 1, expYear: 2000 }), MASTERCARD],
+      });
+      vi.mocked(createDeposit).mockResolvedValue(pendingDeposit());
+
+      renderWithQuery(<DepositDialog redirect={vi.fn()} />);
+      await openWithCards();
+
+      const payWith = screen.getByRole('combobox', { name: 'Pay with' });
+      expect(payWith.textContent).toContain('•••• 4444');
+      fireEvent.click(payWith);
+      expect(screen.queryByRole('option', { name: /4242/ })).toBeNull();
+      expect(screen.getByRole('option', { name: /4444/ })).toBeTruthy();
+      fireEvent.click(payWith);
+
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+
+      await waitFor(() =>
+        expect(vi.mocked(createDeposit).mock.calls[0]?.[2]).toBe('pm_mc'),
+      );
+    });
+
+    it('does not charge a card that expires while the dialog is open', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date(Date.UTC(2099, 0, 31, 12)));
+        vi.mocked(listPaymentMethods).mockResolvedValue({
+          paymentMethods: [
+            savedCard({ expMonth: 1, expYear: 2099, isDefault: true }),
+          ],
+        });
+
+        renderWithQuery(<DepositDialog redirect={vi.fn()} />);
+        await openWithCards();
+        fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+          target: { value: '1000' },
+        });
+
+        expect(screen.getByRole('button', { name: 'Pay now' })).toBeTruthy();
+
+        vi.setSystemTime(new Date(Date.UTC(2099, 1, 1, 12)));
+        fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+
+        await waitFor(() =>
+          expect(
+            screen.getByRole('button', { name: 'Continue to payment' }),
+          ).toBeTruthy(),
+        );
+        expect(createDeposit).not.toHaveBeenCalled();
+        expect(
+          screen.getByRole('combobox', { name: 'Pay with' }).textContent,
+        ).toContain('A new card on Stripe');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('falls back to Stripe Checkout when a refresh leaves only expired cards', async () => {
+      const expiredDefault = savedCard({ expMonth: 1, expYear: 2000 });
+      vi.mocked(createDeposit).mockResolvedValue(
+        pendingDeposit({ checkoutUrl: CHECKOUT_URL }),
+      );
+      const redirect = vi.fn();
+      const queryClient = new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, staleTime: Infinity },
+          mutations: { retry: false },
+        },
+      });
+      queryClient.setQueryData(paymentMethodsQueryOptions.queryKey, {
+        paymentMethods: [savedCard()],
+      });
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <DepositDialog redirect={redirect} />
+        </QueryClientProvider>,
+      );
+      await openWithCards();
+      const payWith = screen.getByRole('combobox', { name: 'Pay with' });
+      expect(payWith.textContent).toContain('•••• 4242');
+
+      await act(async () => {
+        queryClient.setQueryData(paymentMethodsQueryOptions.queryKey, {
+          paymentMethods: [expiredDefault],
+        });
+      });
+
+      await waitFor(() =>
+        expect(payWith.textContent).toContain('A new card on Stripe'),
+      );
+      fireEvent.click(payWith);
+      expect(screen.queryByRole('option', { name: /4242/ })).toBeNull();
+      fireEvent.click(payWith);
+
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Continue to payment' }),
+      );
+
+      await waitFor(() => expect(redirect).toHaveBeenCalledWith(CHECKOUT_URL));
+      expect(vi.mocked(createDeposit).mock.calls[0]?.[2]).toBeUndefined();
     });
 
     it("sends the user to the bank's page when it asks for 3-D Secure", async () => {
