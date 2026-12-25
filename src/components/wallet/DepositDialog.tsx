@@ -41,6 +41,7 @@ import {
 } from '#/features/wallet/money';
 import { depositSchema } from '#/features/wallet/schemas';
 import type { DepositValues } from '#/features/wallet/schemas';
+import { ApiError } from '#/lib/api-client';
 import { formatFieldError } from '#/lib/form-errors';
 import { CardLogo } from './CardLogo';
 
@@ -109,7 +110,11 @@ export function DepositDialog({
           }),
           paymentMethodId,
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 400) {
+          // A declined request replays the same result if retried with this key.
+          idempotency.reset();
+        }
         return;
       }
 

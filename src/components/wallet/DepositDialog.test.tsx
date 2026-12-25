@@ -403,6 +403,62 @@ describe('DepositDialog', () => {
       expect(redirect).not.toHaveBeenCalled();
     });
 
+    it('uses a new key when retrying after a 400 error', async () => {
+      vi.mocked(createDeposit).mockRejectedValue(
+        new ApiError(
+          400,
+          'VALIDATION_ERROR',
+          'card declined',
+          undefined,
+          [],
+          undefined,
+        ),
+      );
+
+      renderWithQuery(<DepositDialog redirect={vi.fn()} />);
+      await openWithCards();
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+      await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText('card declined')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+      await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(2));
+
+      const calls = vi.mocked(createDeposit).mock.calls;
+      expect(calls[1]?.[1]).not.toBe(calls[0]?.[1]);
+      expect(await screen.findByText('card declined')).toBeTruthy();
+    });
+
+    it('reuses the key when retrying after a 5xx error', async () => {
+      vi.mocked(createDeposit).mockRejectedValue(
+        new ApiError(
+          500,
+          'INTERNAL_ERROR',
+          'temporary failure',
+          undefined,
+          [],
+          undefined,
+        ),
+      );
+
+      renderWithQuery(<DepositDialog redirect={vi.fn()} />);
+      await openWithCards();
+      fireEvent.change(screen.getByLabelText('Amount (credits)'), {
+        target: { value: '1000' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+      await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(1));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pay now' }));
+      await waitFor(() => expect(createDeposit).toHaveBeenCalledTimes(2));
+
+      const calls = vi.mocked(createDeposit).mock.calls;
+      expect(calls[1]?.[1]).toBe(calls[0]?.[1]);
+    });
+
     it('uses a new key when the card changes after a failed attempt', async () => {
       vi.mocked(createDeposit).mockRejectedValue(new NetworkError());
 
