@@ -34,7 +34,11 @@ export function OrderPanel() {
   const money = quote.formatMoney;
 
   return (
-    <section className="overflow-hidden rounded-xl border border-border-subtle bg-card shadow-sm">
+    <section
+      data-source="demo"
+      className="overflow-hidden rounded-xl border border-border-subtle bg-card shadow-sm"
+    >
+      <p className="px-4 py-2 text-xs text-text-tertiary">Demo order form</p>
       <Tabs
         value={side}
         onValueChange={(value) => {
@@ -184,7 +188,7 @@ export function OrderPanel() {
           {side === 'buy' ? 'Buy' : 'Sell'} {valid ? quantity : 0} kWh
         </Button>
         <p className="text-center text-caption leading-4 text-text-tertiary">
-          Orders are matched with verified participants in your energy zone.
+          Demo only — orders are not submitted.
         </p>
       </div>
     </section>
