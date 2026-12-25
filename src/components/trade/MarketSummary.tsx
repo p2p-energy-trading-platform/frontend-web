@@ -50,11 +50,12 @@ export function MarketSummary({ snapshot }: MarketSummaryProps) {
               marketOpen ? 'animate-pulse bg-accent' : 'bg-destructive',
             )}
           />
-          Market {marketOpen ? 'Open' : 'Closed'}
+          Demo Market {marketOpen ? 'Open' : 'Closed'}
         </div>
       </div>
 
       <section
+        data-source="demo"
         aria-labelledby="market-summary-heading"
         className="grid gap-4 rounded-xl border border-border-subtle bg-card p-5 shadow-sm sm:grid-cols-2 xl:grid-cols-[1.4fr_repeat(3,1fr)]"
       >
@@ -63,7 +64,7 @@ export function MarketSummary({ snapshot }: MarketSummaryProps) {
             id="market-summary-heading"
             className="text-xs font-medium text-text-tertiary"
           >
-            {market.pairLabel}
+            Demo · {market.pairLabel}
           </h2>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <output
@@ -96,7 +97,7 @@ export function MarketSummary({ snapshot }: MarketSummaryProps) {
           </div>
           <p className="mt-1.5 flex items-center gap-1.5 text-xs text-text-tertiary">
             <Clock3 aria-hidden="true" className="size-3.5" />
-            {marketOpen ? 'Live' : 'Last market update'} · {updatedLabel}
+            Demo update · {updatedLabel}
           </p>
         </div>
 

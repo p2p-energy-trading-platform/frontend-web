@@ -38,15 +38,17 @@ export function OrderBook({
   totalHeading: string;
 }) {
   return (
-    <section className="rounded-xl border border-border-subtle bg-card p-4 shadow-sm">
+    <section
+      data-source="demo"
+      className="rounded-xl border border-border-subtle bg-card p-4 shadow-sm"
+    >
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h2 className="text-heading-4 text-text-primary">Order Book</h2>
-          <p className="mt-0.5 text-xs text-text-tertiary">Live market depth</p>
+          <p className="mt-0.5 text-xs text-text-tertiary">Demo market depth</p>
         </div>
         <span className="flex items-center gap-1.5 text-xs text-accent">
-          <span className="size-1.5 animate-pulse rounded-full bg-accent" />{' '}
-          Live
+          <span className="size-1.5 rounded-full bg-accent" /> Demo
         </span>
       </div>
       <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
