@@ -19,24 +19,30 @@ export default function TradingTerminalView() {
   return (
     <main
       className="mx-auto flex w-full max-w-[1540px] flex-col gap-5 p-4 sm:p-6"
-      data-source={market.source}
+      data-source="mixed"
     >
       <MarketSummary snapshot={market.snapshot} />
       <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_350px]">
         <div className="flex min-w-0 flex-col gap-5">
-          <section className="overflow-hidden rounded-xl border border-border-subtle bg-card shadow-sm">
+          <section
+            data-source={candles.source}
+            className="overflow-hidden rounded-xl border border-border-subtle bg-card shadow-sm"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-4 py-3">
               <div>
                 <h2 className="text-sm font-semibold text-text-primary">
-                  {market.pairLabel}
+                  Energy Price (LKR/kWh)
                 </h2>
-                <p className="text-xs text-text-tertiary">Candlestick</p>
+                <p className="text-xs text-text-tertiary">
+                  All delivery slots · Volume (kWh)
+                </p>
               </div>
               <div className="flex rounded-lg bg-bg-elevated p-1">
                 {timeframes.map((item) => (
                   <button
                     type="button"
                     key={item}
+                    aria-pressed={timeframe === item}
                     onClick={() => setTimeframe(item)}
                     className={cn(
                       'rounded-md px-2.5 py-1.5 text-xs font-medium transition',
@@ -50,7 +56,44 @@ export default function TradingTerminalView() {
                 ))}
               </div>
             </div>
-            <MarketChart candles={candles.candles} />
+            <div
+              className="px-4 py-2 text-xs text-text-secondary"
+              role="status"
+            >
+              {candles.loading
+                ? 'Loading history…'
+                : candles.stale
+                  ? 'Stale — refreshing market data'
+                  : 'Live'}
+            </div>
+
+            {candles.error && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-destructive"
+              >
+                <span>{candles.error}</span>
+                <button
+                  type="button"
+                  onClick={candles.retry}
+                  className="underline"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {candles.candles.length > 0 ? (
+              <MarketChart key={timeframe} candles={candles.candles} />
+            ) : (
+              <div className="flex min-h-97.5 items-center justify-center p-4 text-sm text-text-tertiary">
+                {candles.loading
+                  ? 'Loading candle history…'
+                  : candles.error
+                    ? 'Market history unavailable.'
+                    : 'No executed trade candles for this timeframe.'}
+              </div>
+            )}
           </section>
           <OrderBook
             asks={book.asks}

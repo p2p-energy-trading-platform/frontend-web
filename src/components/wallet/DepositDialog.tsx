@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from '#/components/ui/select';
 import type { PaymentMethod } from '#/features/wallet/api';
+import { isCardExpired } from '#/features/wallet/card-expiry';
 import {
   rememberPendingDeposit,
   useCreateDeposit,
@@ -40,6 +41,7 @@ import {
 } from '#/features/wallet/money';
 import { depositSchema } from '#/features/wallet/schemas';
 import type { DepositValues } from '#/features/wallet/schemas';
+import { ApiError } from '#/lib/api-client';
 import { formatFieldError } from '#/lib/form-errors';
 import { CardLogo } from './CardLogo';
 
@@ -67,12 +69,14 @@ export function DepositDialog({
 
   // Saved cards are charged in one click; the default card is chosen first.
   const cards = usePaymentMethods().data ?? [];
+  const eligibleCards = cards.filter((card) => !isCardExpired(card));
   const [choice, setChoice] = useState<string | undefined>();
   const payWith =
     choice !== undefined &&
-    (choice === NEW_CARD || cards.some((c) => c.id === choice))
+    (choice === NEW_CARD || eligibleCards.some((c) => c.id === choice))
       ? choice
-      : ((cards.find((c) => c.isDefault) ?? cards.at(0))?.id ?? NEW_CARD);
+      : ((eligibleCards.find((c) => c.isDefault) ?? eligibleCards.at(0))?.id ??
+        NEW_CARD);
   const savedCard = payWith === NEW_CARD ? undefined : payWith;
 
   const form = useForm({
@@ -83,17 +87,34 @@ export function DepositDialog({
       const amount = parseCredits(value.amount);
       if (amount === undefined) return;
 
+      if (savedCard !== undefined) {
+        const selected = cards.find((card) => card.id === savedCard);
+        if (!selected || isCardExpired(selected)) {
+          const valid = cards.filter((card) => !isCardExpired(card));
+          setChoice(
+            (valid.find((card) => card.isDefault) ?? valid.at(0))?.id ??
+              NEW_CARD,
+          );
+          return;
+        }
+      }
+      const paymentMethodId = savedCard;
+
       let deposit;
       try {
         deposit = await createDeposit.mutateAsync({
           amount,
           idempotencyKey: idempotency.keyFor({
             amount,
-            paymentMethodId: savedCard,
+            paymentMethodId,
           }),
-          paymentMethodId: savedCard,
+          paymentMethodId,
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 400) {
+          // A declined request replays the same result if retried with this key.
+          idempotency.reset();
+        }
         return;
       }
 
@@ -101,7 +122,7 @@ export function DepositDialog({
       if (deposit.checkoutUrl) {
         // Stripe Checkout, or the bank's 3-D Secure page for a saved card.
         redirect(deposit.checkoutUrl);
-      } else if (savedCard !== undefined) {
+      } else if (paymentMethodId !== undefined) {
         // Charged already: the wallet page shows "Checking your payment…" until Stripe confirms it.
         redirect('/wallet?deposit=success');
       }
@@ -189,13 +210,13 @@ export function DepositDialog({
                   >
                     <SelectValue>
                       {(value: string) => {
-                        const card = cards.find((c) => c.id === value);
+                        const card = eligibleCards.find((c) => c.id === value);
                         return card ? cardLabel(card) : 'A new card on Stripe';
                       }}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent alignItemWithTrigger={false}>
-                    {cards.map((card) => (
+                    {eligibleCards.map((card) => (
                       <SelectItem key={card.id} value={card.id}>
                         {cardLabel(card)}
                       </SelectItem>

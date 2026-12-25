@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMarketCandles } from '#/features/market/hooks';
+import { useEffect, useState } from 'react';
 
 import {
   formatTradeMoney,
   formatTradePrice,
-  makeCandles,
   marketPairLabel,
   orderBookSeed,
   orderQuote,
@@ -48,11 +48,7 @@ export function useMarket() {
 }
 
 export function useCandles(timeframe: Timeframe) {
-  const candles = useMemo(() => makeCandles(timeframe), [timeframe]);
-  return {
-    source: 'demo' as const,
-    candles,
-  };
+  return useMarketCandles(timeframe);
 }
 
 export function useOrderBook() {
