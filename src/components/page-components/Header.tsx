@@ -1,7 +1,8 @@
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { Bell, ChevronDown, Home, HelpCircle, LogOut } from 'lucide-react';
+import { ChevronDown, Home, HelpCircle, LogOut } from 'lucide-react';
 
+import { NotificationBell } from '#/components/notification/NotificationBell';
 import { Avatar, AvatarFallback } from '#/components/ui/avatar';
 import { Badge } from '#/components/ui/badge';
 import { Button } from '#/components/ui/button';
@@ -17,8 +18,6 @@ interface PageHeaderProps {
   zoneLabel: string;
   /** Whether the smart meter is currently reporting */
   meterOnline?: boolean;
-  /** Unread notification count shown on the bell icon */
-  notificationCount?: number;
   /** Currently signed-in user */
   user: {
     name: string;
@@ -26,11 +25,10 @@ interface PageHeaderProps {
     /** 2-letter avatar initials, e.g. "SA" */
     initials: string;
   };
-  /** Route to send the user to when they click the property/help/bell area — defaults to the dashboard */
+  /** Route to send the user to when they click the property/help area — defaults to the dashboard */
   dashboardHref?: string;
   onZoneClick?: () => void;
   onHelpClick?: () => void;
-  onNotificationsClick?: () => void;
   onUserMenuClick?: () => void;
   onLogoutClick?: () => void;
 }
@@ -39,25 +37,12 @@ export default function PageHeader({
   leading,
   propertyName,
   meterOnline = true,
-  notificationCount = 0,
   user,
   dashboardHref = '/dashboard',
   onHelpClick,
-  onNotificationsClick,
   onUserMenuClick,
   onLogoutClick,
 }: PageHeaderProps) {
-  const navigate = useNavigate();
-
-  const handleNotificationsClick = () => {
-    if (onNotificationsClick) {
-      onNotificationsClick();
-      return;
-    }
-
-    navigate({ to: '/notifications' });
-  };
-
   return (
     <header className="sticky top-0 z-50 border-b border-border-subtle bg-card">
       <div className="flex h-14 items-center gap-3 px-4 sm:px-6">
@@ -101,21 +86,7 @@ export default function PageHeader({
             <HelpCircle className="size-4.5 text-text-secondary" />
           </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Notifications"
-            onClick={handleNotificationsClick}
-            className="relative"
-          >
-            <Bell className="size-4.5 text-text-secondary" />
-            {notificationCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-accent text-caption font-semibold leading-none text-accent-foreground">
-                {notificationCount > 9 ? '9+' : notificationCount}
-              </span>
-            )}
-          </Button>
+          <NotificationBell />
 
           <Link
             to="/profile"
