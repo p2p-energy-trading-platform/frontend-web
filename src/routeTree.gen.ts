@@ -32,6 +32,7 @@ import { Route as MarketingTermsRouteImport } from './routes/_marketing/terms'
 import { Route as AuthenticatedHistoryIndexRouteImport } from './routes/_authenticated/history/index'
 import { Route as AuthenticatedHistoryOrdersRouteImport } from './routes/_authenticated/history/orders'
 import { Route as AuthenticatedHistoryTradesRouteImport } from './routes/_authenticated/history/trades'
+import { Route as AuthenticatedSettingsNotificationsRouteImport } from './routes/_authenticated/settings/notifications'
 
 const AuthRouteRoute = AuthRouteRouteImport.update({
   id: '/_auth',
@@ -151,6 +152,12 @@ const AuthenticatedHistoryTradesRoute =
     path: '/trades',
     getParentRoute: () => AuthenticatedHistoryRouteRoute,
   } as any)
+const AuthenticatedSettingsNotificationsRoute =
+  AuthenticatedSettingsNotificationsRouteImport.update({
+    id: '/settings/notifications',
+    path: '/settings/notifications',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof MarketingIndexRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof MarketingTermsRoute
   '/history/orders': typeof AuthenticatedHistoryOrdersRoute
   '/history/trades': typeof AuthenticatedHistoryTradesRoute
+  '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/history/': typeof AuthenticatedHistoryIndexRoute
 }
 export interface FileRoutesByTo {
@@ -193,6 +201,7 @@ export interface FileRoutesByTo {
   '/terms': typeof MarketingTermsRoute
   '/history/orders': typeof AuthenticatedHistoryOrdersRoute
   '/history/trades': typeof AuthenticatedHistoryTradesRoute
+  '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/history': typeof AuthenticatedHistoryIndexRoute
 }
 export interface FileRoutesById {
@@ -219,6 +228,7 @@ export interface FileRoutesById {
   '/_marketing/': typeof MarketingIndexRoute
   '/_authenticated/history/orders': typeof AuthenticatedHistoryOrdersRoute
   '/_authenticated/history/trades': typeof AuthenticatedHistoryTradesRoute
+  '/_authenticated/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/_authenticated/history/': typeof AuthenticatedHistoryIndexRoute
 }
 export interface FileRouteTypes {
@@ -243,6 +253,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/history/orders'
     | '/history/trades'
+    | '/settings/notifications'
     | '/history/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/history/orders'
     | '/history/trades'
+    | '/settings/notifications'
     | '/history'
   id:
     | '__root__'
@@ -289,6 +301,7 @@ export interface FileRouteTypes {
     | '/_marketing/'
     | '/_authenticated/history/orders'
     | '/_authenticated/history/trades'
+    | '/_authenticated/settings/notifications'
     | '/_authenticated/history/'
   fileRoutesById: FileRoutesById
 }
@@ -464,6 +477,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHistoryTradesRouteImport
       parentRoute: typeof AuthenticatedHistoryRouteRoute
     }
+    '/_authenticated/settings/notifications': {
+      id: '/_authenticated/settings/notifications'
+      path: '/settings/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof AuthenticatedSettingsNotificationsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -509,6 +529,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedTradeRoute: typeof AuthenticatedTradeRoute
   AuthenticatedWalletRoute: typeof AuthenticatedWalletRoute
+  AuthenticatedSettingsNotificationsRoute: typeof AuthenticatedSettingsNotificationsRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -519,6 +540,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedTradeRoute: AuthenticatedTradeRoute,
   AuthenticatedWalletRoute: AuthenticatedWalletRoute,
+  AuthenticatedSettingsNotificationsRoute:
+    AuthenticatedSettingsNotificationsRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

@@ -31,7 +31,7 @@ const navItems = [
   { label: 'Wallet', to: '/wallet', icon: Wallet },
   { label: 'History', to: '/history/orders', icon: History },
   { label: 'Notifications', to: '/notifications', icon: Bell },
-  { label: 'Settings', to: '/profile', icon: Settings },
+  { label: 'Settings', to: '/settings/notifications', icon: Settings },
 ] as const;
 
 const navGroups = [navItems.slice(0, 4), navItems.slice(4)];
@@ -157,7 +157,9 @@ function SidebarPanel({
               const active =
                 item.to === '/history/orders'
                   ? pathname.startsWith('/history')
-                  : pathname === item.to;
+                  : item.to === '/settings/notifications'
+                    ? pathname.startsWith('/settings')
+                    : pathname === item.to;
               const className = cn(
                 'flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium no-underline transition',
                 active
