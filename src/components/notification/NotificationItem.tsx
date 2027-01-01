@@ -42,10 +42,13 @@ export function NotificationItem({
           <span className="flex items-start justify-between gap-3">
             <span className="flex items-center gap-1.5">
               {unread && (
-                <span
-                  aria-label="Unread"
-                  className="size-1.5 shrink-0 rounded-full bg-accent"
-                />
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 shrink-0 rounded-full bg-accent"
+                  />
+                  <span className="sr-only">Unread</span>
+                </>
               )}
               <span className="font-semibold text-text-primary">
                 {item.title}
