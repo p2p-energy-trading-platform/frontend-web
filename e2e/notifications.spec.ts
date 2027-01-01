@@ -50,7 +50,8 @@ test('notification bell opens the inbox and mark-all remains global', async ({
 
   await page.goto('/dashboard');
   const bell = page.getByRole('button', { name: 'Notifications' });
-  await expect(bell).toBeVisible();
+  // The dashboard's first load in the dev server can take about 5 s.
+  await expect(bell).toBeVisible({ timeout: 15_000 });
   await expect(bell).toContainText('2');
   await bell.click();
 
@@ -60,6 +61,8 @@ test('notification bell opens the inbox and mark-all remains global', async ({
   await page.getByRole('menuitem', { name: 'See all' }).click();
 
   await expect(page).toHaveURL('/notifications');
+  // The bell menu fades out after navigating; wait so its items are not matched below.
+  await expect(page.getByRole('menu')).toBeHidden();
   await expect(
     page.getByRole('heading', { level: 1, name: 'Notifications' }),
   ).toBeVisible();
