@@ -10,6 +10,7 @@ import {
 import { useSelectedHouse } from '#/features/iot/hooks';
 import { useLiveHouse } from '#/features/iot/live';
 import { gridLabel } from '#/features/iot/view-model';
+import { useLiveNotifications } from '#/features/notifications/live';
 import { getFirstName } from '#/lib/user';
 
 export const Route = createFileRoute('/_authenticated')({
@@ -34,6 +35,8 @@ function AuthenticatedLayout() {
   const { house } = useSelectedHouse();
   // One live subscription for the selected house keeps every signed-in page current.
   useLiveHouse(house?.houseId);
+  // New notifications update the bell and the lists without a refresh.
+  useLiveNotifications();
 
   if (!user) {
     return null;

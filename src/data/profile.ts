@@ -9,7 +9,6 @@ export const sessionUser = {
   property: 'Villa 47',
   zone: 'JLT Zone 4',
   meterId: 'SM-784-20241105',
-  notificationCount: 3,
 };
 
 export type PersonalProfile = {

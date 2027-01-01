@@ -180,7 +180,12 @@ test.describe('IoT live updates', () => {
 
     await expect.poll(() => gateway.sockets.length).toBe(2);
     await expect
-      .poll(() => gateway.received.filter((m) => m.type === 'subscribe').length)
+      .poll(
+        () =>
+          gateway.received.filter(
+            (m) => m.type === 'subscribe' && m.topic === TOPIC,
+          ).length,
+      )
       .toBe(2);
     expect(
       api.requests.filter((r) => r.path === '/api/v1/ws/ticket'),
